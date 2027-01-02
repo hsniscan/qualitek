@@ -1642,7 +1642,10 @@ export class SheetWork {
     }
     if (sent.length === 0) return null
     this.#sent = sent
-    const head = JSON.stringify({ importId: entry.id, runId, proposes: true, standIn })
+    const head = JSON.stringify({
+      ...{ importId: entry.id, runId, proposes: true, standIn },
+      fileSource: this.#ownWork.source ?? undefined,
+    })
     const lists = `"opens":[${[...opens.values()].join(',')}],"rows":[${rows.join(',')}]`
     return { text: `${head.slice(0, -1)},${lists}}`, rows: sent.length }
   }
@@ -1856,6 +1859,7 @@ export class SheetWork {
       // Its record is there, or it is nobody's business: nobody has touched it.
       if (this.#ownWork.isQuiet(answer.row) && answer.is !== 'same') return
       if (answer.is === 'moved') this.#shown.set(index, firstLinks(answer.links))
+      this.#ownWork.meet(answer)
       const judged = this.#judged(index, answer)
       // Whose it is can still be chosen, though without that nothing of the row is written.
       const asked = judged.is === 'own' && judged.code === 'party_many' ? answer : judged

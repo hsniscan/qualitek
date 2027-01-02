@@ -23,6 +23,7 @@ import { numberOf } from './compare-numbers.ts'
 import type { Numbered, NotNumbered } from './compare-numbers.ts'
 import { isId } from './compare-rows.ts'
 import type { AskedRow, FileRow, Follows, Found } from './compare-rows.ts'
+import type { FileUploads } from './file-uploads.ts'
 import type { Cell, CompareAnswer, CompareRequest, OwnRow } from './contract.ts'
 
 /** What the mark of a row says to the server; null: it is none of this type and project. */
@@ -35,8 +36,14 @@ export interface OwnFound {
   /** Of the last change that the file shows. */
   readonly seq: bigint
   readonly touched: ReadonlySet<string>
+  /** Of these the cells that nobody has touched; the file itself has changed their places since. */
+  readonly again: ReadonlySet<string>
+  /** Columns the row says nothing in. */
+  readonly empty: readonly string[]
   /** A part of the number was written, or taken away. */
   readonly isNumberTouched: boolean
+  /** None was, and the file itself has given the record another number since. */
+  readonly isNumberAgain: boolean
   readonly isNumberEmptied: boolean
   /** What the person said of the row, if it was asked about. */
   readonly answer: OwnRow['answer']
@@ -63,7 +70,7 @@ export async function readOwn(
   writer: RecordWriter,
   model: RecordModel,
   rows: readonly Asked[],
-  { openMark, operation }: { readonly openMark: OpenMark; readonly operation: string | null },
+  { openMark, uploads }: { readonly openMark: OpenMark; readonly uploads: FileUploads },
 ): Promise<OwnRows> {
   const marked = rows.map(({ own }) => (own === undefined ? null : openMark(own.mark)))
   const ids = [...new Set(marked.flatMap((one) => one?.id ?? []))]
@@ -78,9 +85,12 @@ export async function readOwn(
     // one in the bin is answered as one that never was, also to whoever sees the bin
     if (own === undefined || mark === null || there === undefined || there.inBin) return null
     const touched = new Set(own.touched)
+    const again = new Set(own.again?.filter((path) => touched.has(path)))
     const parts = inKey.filter((path) => touched.has(path))
+    const isNumberTouched = parts.some((path) => !again.has(path))
     return {
-      ...{ standing: there, seq: mark.seq, touched, isNumberTouched: parts.length > 0 },
+      ...{ standing: there, seq: mark.seq, touched, again, empty: own.empty ?? [] },
+      ...{ isNumberTouched, isNumberAgain: parts.length > 0 && !isNumberTouched },
       // where nothing stands nothing is taken away
       isNumberEmptied: parts.some((path) => isBlank(cells[path]) && stands(there, path)),
       answer: own.answer,
@@ -92,7 +102,7 @@ export async function readOwn(
     const before = since.get(one.standing.id)
     if (before === undefined || one.seq < before) since.set(one.standing.id, one.seq)
   }
-  return { found, after: await changesAfter(tx, writer, model, operation, since) }
+  return { found, after: await changesAfter(tx, writer, model, uploads, since) }
 }
 
 /**
@@ -246,13 +256,14 @@ export function touchedOnly(row: FileRow): FileRow {
 export function takenOut(
   model: RecordModel,
   row: FileRow,
-  { standing, seq }: OwnFound,
-  after: After,
+  standing: Standing,
+  /** What the cell held before by the file: what stands there and is not in it any more was taken out. */
+  thenAt: (path: string) => readonly string[],
 ): Pick<CompareAnswer, 'takenOut'> {
   const all = [...row.lists, ...row.partly].flatMap(([path, named]) => {
     const field = model.fields.get(path)
     if (!isOpenList(field) || row.many.has(path) || !standing.view.shows(path)) return []
-    const then = new Set(after.pointedTo(standing, seq, path))
+    const then = new Set(thenAt(path))
     const links = (standing.links ?? [])
       .filter((link) => link.field === path && link.isSeen && then.has(link.target))
       .filter(({ target }) => !named.includes(target))

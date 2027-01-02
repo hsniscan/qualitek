@@ -230,7 +230,7 @@ export async function findSimilar(
   const asked = [...new Set(meant.flatMap(({ agreed }) => [...agreed.keys()]))]
   // another row of the same file may have opened these: each is asked about by itself, and none is kept from the person
   const ofThisFile =
-    operation === null ? new Set<string>() : await openedIn(tx, writer, operation, asked)
+    operation === null ? new Set<string>() : await openedIn(tx, writer, [operation], asked)
   const standing =
     asked.length === 0
       ? new Map<string, Standing>()

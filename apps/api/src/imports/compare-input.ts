@@ -15,12 +15,16 @@ const cell = z.union([
   z.strictObject({ text }),
 ])
 
+/** As `export/open` gives it: what the uploads of one file are known by. */
+export const FILE_SOURCE = /^[\w-]{22}$/
 const { records, values } = IMPORT_LIMITS.chunk
 /** As much as a cell of Excel holds: a mark somebody wrote over is one that is not known, and refuses no other row. */
 const MARK_MAX = 32_767
 const own = z.strictObject({
   mark: z.string().max(MARK_MAX),
   touched: z.array(name).max(values),
+  again: z.array(name).max(values).optional(),
+  empty: z.array(name).max(values).optional(),
   answer: z
     .discriminatedUnion('do', [
       z.strictObject({ do: z.literal('renumber') }),
@@ -38,6 +42,7 @@ const compareSchema: z.ZodType<CompareRequest> = z
   .strictObject({
     importId: name,
     runId: id.nullable(),
+    fileSource: z.string().regex(FILE_SOURCE).optional(),
     opens: z.array(z.strictObject({ type: name, id, key: z.record(name, value) })).max(values),
     proposes: z.boolean().optional(),
     standIn: z.record(name, name),

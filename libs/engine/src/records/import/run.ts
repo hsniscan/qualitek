@@ -30,6 +30,7 @@ export interface StoredRun {
   readonly fileName: string
   readonly fileHash: string
   readonly fileRows: number
+  readonly fileSource: string | null
   readonly planned: number
   readonly opened: number
   readonly changed: number
@@ -45,6 +46,7 @@ const COLUMNS = sql`
   i.id, i.record_type as type, i.status, i.operation_id as "operationId", i.actor_party_id as "partyId",
   i.definition_version_id as "versionId", i.import_id as "importId", i.mapping_id as "mappingId",
   i.file_name as "fileName", i.file_hash as "fileHash", i.file_rows as "fileRows",
+  i.file_source as "fileSource",
   i.planned, i.opened, i.changed, i.refused, i.texts, i.last_part as "lastPart", i.created_by as "by",
   i.chunk_at < clock_timestamp() - make_interval(secs => ${IMPORT_LIMITS.staleAfterMs / 1000}) as "isLate",
   (select c.part from import_chunk c
@@ -286,6 +288,7 @@ export async function openRun(
 ): Promise<RunOpened> {
   const { access, at, userId, partyId, definitionVersionId } = writer
   const { type, importId, mappingId, fileName, fileHash, fileRows } = asked
+  const fileSource = asked.fileSource ?? null
   if (asked.person !== userId) return { outcome: 'person_changed' }
   const rights = importingAccess(access, type)
   if (rights.record(type, 'create') === null && rights.record(type, 'update') === null)
@@ -299,10 +302,10 @@ export async function openRun(
     // of another project it is not seen, and then there is none
     await sql`
       insert into import_run (id, account_id, project_id, actor_party_id, definition_version_id, record_type,
-                              import_id, mapping_id, file_name, file_hash, file_rows, created_by)
+                              import_id, mapping_id, file_name, file_hash, file_rows, file_source, created_by)
       values (${id}::uuid, ${at.accountId}::uuid, ${at.projectId}::uuid, ${partyId}::uuid,
               ${definitionVersionId}::uuid, ${type}, ${importId}, ${mappingId}::uuid, ${fileName}, ${fileHash},
-              ${fileRows}, ${userId}::uuid)
+              ${fileRows}, ${fileSource}, ${userId}::uuid)
       on conflict (id) do nothing`.execute(tx)
   }
   const run = there ?? (await findRun(tx, at, id))
@@ -313,7 +316,8 @@ export async function openRun(
     run.mappingId === mappingId &&
     run.fileName === fileName &&
     run.fileHash === fileHash &&
-    run.fileRows === fileRows
+    run.fileRows === fileRows &&
+    run.fileSource === fileSource
   return isSame ? { outcome: 'opened', run: viewOfRun(writer, run) } : { outcome: 'run_taken' }
 }
 

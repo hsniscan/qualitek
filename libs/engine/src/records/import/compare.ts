@@ -21,6 +21,7 @@ import type { Answers } from '../model/settle.ts'
 import { isOpenList, textPlace, textsOf } from '../model/texts.ts'
 import { partsLeft } from '../read/text-left.ts'
 import type { RecordModel } from '../model/types.ts'
+import { isEmpty } from '../model/values.ts'
 import { NOTHING_OPEN, openProposals } from '../proposals/open.ts'
 import type { OpenProposals, PlaceOpen } from '../proposals/open.ts'
 import { onlyAsksOnNew } from '../proposals/split.ts'
@@ -30,9 +31,10 @@ import type { Standing } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import { common, refused, whose } from './compare-answer.ts'
 import type { Pointed } from './compare-answer.ts'
-import { compareCells, groupHas, saidBy, seesPath } from './compare-cells.ts'
+import { compareCells, groupHas, saidBy, seesPath, storedAt } from './compare-cells.ts'
 import { doubtsOfRow } from './compare-doubts.ts'
-import type { After } from './compare-after.ts'
+import { changesAfter } from './compare-after.ts'
+import type { After, Became } from './compare-after.ts'
 import { foldOf, hadNumber, haveNumber, inBin, numberOf } from './compare-numbers.ts'
 import type { Numbered, NotNumbered } from './compare-numbers.ts'
 import { plansOf, settleOwn } from './compare-moved.ts'
@@ -56,6 +58,8 @@ import type {
   Waited,
 } from './contract.ts'
 import { entryOf, numbersBrought } from './entry.ts'
+import { uploadsOf } from './file-uploads.ts'
+import type { FileUploads } from './file-uploads.ts'
 import type { Entry } from './entry.ts'
 
 /** What the other parts of the upload say (contract.ts). */
@@ -110,6 +114,8 @@ function rawOf(model: RecordModel, values: ReadonlyMap<string, JsonValue>): Json
   }
   return raw
 }
+
+const NO_RUNS: ReadonlySet<string> = new Set()
 
 /** What the rows point at was looked for before, and is answered on its own. */
 const yes = (): boolean => true
@@ -213,24 +219,42 @@ export function checkNew(
   return { code: 'validation_failed', fields, texts, kept, owner: null }
 }
 
+/** Whether anything stands at the place that the person is told of, a text that does not fit too. */
+function hasAt(model: RecordModel, { data, links }: Standing, path: string): boolean {
+  const found = ownField(model, path)
+  if (found === null) return false
+  const { field, index } = found
+  if (textsOf(data)[path] !== undefined) return true
+  if (field.type !== 'link') return !isEmpty(storedAt(model, data, path, found))
+  return (links ?? []).some(
+    (link) =>
+      link.isSeen && link.field === field.path && (index === null || link.position === index),
+  )
+}
+
 function answerThere(
   writer: RecordWriter,
-  { row, number, by, own }: Pointed,
+  { row, number, by, own, fromFile, kept: numbers }: Pointed,
   now: { readonly model: RecordModel; readonly standing: Standing | undefined },
   { mayReplace }: CompareParts,
   {
     since,
     after,
+    file,
     clock,
     left,
     open,
+    runs,
     askerOf,
   }: {
     readonly since: Since
     readonly after: After
+    readonly file: After | null
     readonly clock: Clock
     readonly left: ReadonlyMap<string, readonly string[]>
     readonly open: ReadonlyMap<string, PlaceOpen> | null
+    /** Uploads of the same file. */
+    readonly runs: ReadonlySet<string>
     readonly askerOf: (waits: PlaceOpen) => Waited['by']
   },
 ): CompareAnswer {
@@ -246,22 +270,57 @@ function answerThere(
     askerOf,
   }
   const found = compareCells(writer, row, beside)
-  const { cells, locked, kept, texts, wrong, isShut, stands, waits, withdraws } = found
+  const { cells, kept, texts, wrong, isShut, stands, waits } = found
+  // a cell nobody has touched takes back nothing that waits, but for what the file itself has asked for
+  const isOfFile = (path: string): boolean => {
+    const runId = open?.get(path)?.runId ?? null
+    return runId !== null && runs.has(runId)
+  }
+  const withdraws = found.withdraws.filter(
+    ({ path }) => own?.again.has(path) !== true || isOfFile(path),
+  )
   if (wrong.length > 0) return refused(row, 'validation_failed', wrong)
   if (isShut) return refused(row, 'closed')
+  // what came along with a copy and is not the person's to write was not written the first time either
+  const isMeant = (path: string): boolean =>
+    fromFile === undefined || (fromFile.touched.has(path) && !fromFile.again.has(path))
+  const locked = found.locked.filter(isMeant)
   const { id, version, key } = standing
+  const thenAt = (path: string): readonly string[] => {
+    if (own !== undefined)
+      return [...after.pointedTo(standing, own.seq, path), ...after.linked(id, path)]
+    return fromFile !== undefined ? (file?.linked(id, path) ?? []) : []
+  }
+  const stays = (fromFile?.empty ?? []).filter(
+    (path) =>
+      file?.wrote(id, 0n, path) === true &&
+      standing.view.shows(ownField(model, path)?.field.path ?? path) &&
+      hasAt(model, standing, path),
+  )
   const told = {
-    ...{ ...common(row), texts, kept, id, version, key },
+    ...{ ...common(row), texts, kept: [...kept, ...(numbers ?? [])], id, version, key },
     doubts: doubtsOfRow(writer, model, row, clock, { standing, cells }),
     ...whose(model, standing.view.shows, (field) => standing.data[field]),
-    ...(own === undefined ? {} : takenOut(model, row, own, after)),
+    ...takenOut(model, row, standing, thenAt),
+    ...(fromFile === undefined ? {} : { fromFile: { stays } }),
   }
-  const sinceOf = (path: string): Pick<ChangedCell, 'changedSince' | 'sinceUnknown'> => {
-    if (row.touched === undefined) return { changedSince: since(id, path) }
+  const inKey = new Set(model.key.map(({ field }) => field))
+  const sinceOf = (
+    path: string,
+  ): Pick<ChangedCell, 'changedSince' | 'sinceUnknown' | 'isAgain'> => {
+    if (row.touched === undefined && file === null) return { changedSince: since(id, path) }
     // of another record than that of the mark the file has shown nothing
-    const became = own === undefined ? 'unknown' : after.became(id, own.seq, path)
+    const became = ((): Became => {
+      if (own !== undefined) return after.became(id, own.seq, path)
+      if (fromFile === undefined && row.touched !== undefined) return 'unknown'
+      // a row without a mark: the record is known to the file from where it wrote it
+      const isOfFile = file?.opened(id) === true || file?.wrote(id, 0n, path) === true
+      return isOfFile ? file.became(id, 0n, path) : 'same'
+    })()
     if (became === 'unknown') return { changedSince: true, sinceUnknown: true }
-    return { changedSince: became === 'changed' }
+    if (became === 'changed') return { changedSince: true }
+    const isAgain = own?.again.has(path) === true || (own?.isNumberAgain && inKey.has(path))
+    return isAgain === true ? { changedSince: true, isAgain: true } : { changedSince: false }
   }
   const untold = [cells, locked, stands, waits, withdraws].every(({ length }) => length === 0)
   if (untold && row.many.size === 0) return { ...told, is: 'same' }
@@ -292,7 +351,9 @@ export async function compareRows(
   if (operation === undefined) return { ok: false, code: 'not_found' }
 
   const { openMark } = parts
-  const own = await readOwn(tx, writer, model, file.rows, { openMark, operation })
+  const source = file.fileSource ?? null
+  const uploads = await uploadsOf(tx, writer.at, { type, operation, source })
+  const own = await readOwn(tx, writer, model, file.rows, { openMark, uploads })
   const plans = await plansOf(tx, writer, grant, model, file.rows, own)
   const asked = {
     ...file,
@@ -321,7 +382,7 @@ export async function compareRows(
     else answers.set(row, unnumbered(row, number))
   }
   const mayOpen = !entry.isUpdate && access.record(type, 'create') !== null
-  const beside = { model, mayOpen, found, mayReplace: parts.mayReplace, unnumbered }
+  const beside = { model, mayOpen, found, mayReplace: parts.mayReplace, unnumbered, uploads }
   const settled = await settleOwn(tx, writer, grant, rows, beside)
   for (const [row, answer] of settled.answers) answers.set(row, answer)
   numbered.push(...settled.opened)
@@ -330,6 +391,7 @@ export async function compareRows(
   const clock = (await clockOf(tx, writer)) ?? clockAt(new Date(), 'UTC')
   await answerPointed(tx, writer, {
     ...{ model, pointed, operation, parts, answers, clock, after: own.after },
+    uploads: source === null ? null : uploads,
     proposes: file.proposes === true,
   })
 
@@ -420,7 +482,10 @@ async function answerPointed(
     clock,
     proposes,
     after,
+    uploads,
   }: {
+    /** Of a file that was taken out of the table alone. */
+    readonly uploads: FileUploads | null
     readonly after: After
     readonly model: RecordModel
     readonly pointed: readonly Pointed[]
@@ -441,6 +506,10 @@ async function answerPointed(
     operation === null
       ? () => false
       : await changedSince(tx, writer, model, operation, [...standing.keys()])
+  // of records that are not of the mark of their row, all the file has ever done to them
+  const others = pointed.filter(({ own }) => own === undefined).map(({ id }) => [id, 0n] as const)
+  const file =
+    uploads === null ? null : await changesAfter(tx, writer, model, uploads, new Map(others))
   const left = await leftBehind(tx, writer, model, pointed, standing)
   const open: OpenProposals | null = proposes
     ? await openProposals(tx, writer, [...standing.keys()])
@@ -449,8 +518,15 @@ async function answerPointed(
   for (const one of pointed) {
     const now = { model, standing: standing.get(one.id) }
     const beside = {
-      ...{ since, after, clock, left: left.get(one.row) ?? new Map<string, readonly string[]>() },
+      ...{
+        since,
+        after,
+        file,
+        clock,
+        left: left.get(one.row) ?? new Map<string, readonly string[]>(),
+      },
       ...{ open: open && (open.get(one.id) ?? NOTHING_OPEN), askerOf },
+      runs: uploads?.runs ?? NO_RUNS,
     }
     answers.set(one.asked, answerThere(writer, one, now, parts, beside))
   }

@@ -38,13 +38,13 @@ const UNKNOWN = null
 
 /** What the marks of a file open to this person. */
 async function openMarks(
-  records: Pick<RecordFunctions, 'seenPaths'>,
+  records: Pick<RecordFunctions, 'seenPaths' | 'writtenByFile'>,
   grant: Parameters<RecordFunctions['seenPaths']>[0],
   { marks, at }: { readonly marks: ExportMarks; readonly at: MarkPlace },
   asked: OpenMarks,
 ): Promise<OpenedMarks> {
   const sealed = marks.openPaths(at, asked.fileMark)
-  if (sealed === null) return { paths: [], rows: asked.marks.map(() => UNKNOWN) }
+  if (sealed === null) return { paths: [], rows: asked.marks.map(() => UNKNOWN), source: null }
   const opened = asked.marks.map((mark) => marks.open(at, mark))
   const ids = [...new Set(opened.flatMap((one) => one?.id ?? []))]
   const seen = await records.seenPaths(grant, { ids, paths: sealed })
@@ -53,7 +53,16 @@ async function openMarks(
     if (one === null || whole === undefined) return UNKNOWN
     return sealed.map((path, n) => (whole[n] === true ? fieldKey(one.cellKey, path) : null))
   })
-  return { paths: seen.paths, rows }
+  const source = marks.sourceOf(asked.fileMark)
+  // a record the person does not see is none here either
+  const told = opened.map((one, n) => (rows[n] === UNKNOWN ? null : one))
+  const again = await records.writtenByFile({ type: at.type, source, marks: told, paths: sealed })
+  if (again === null) return { paths: seen.paths, rows, source }
+  // of a value the person does not see whole it is not said that it was changed
+  const ofSeen = again.map((places, n) =>
+    places.filter((place) => typeof rows[n]?.[place] === 'string'),
+  )
+  return { paths: seen.paths, rows, source, again: ofSeen }
 }
 
 export function exportRoutes(

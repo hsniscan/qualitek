@@ -73,6 +73,11 @@ export interface RunRequest {
   readonly fileName: string
   readonly fileHash: string
   readonly fileRows: number
+  /**
+   * Of a file that was taken out of a table: what `export/open` calls it (OpenedMarks). Uploads with the same one read
+   * the same file (decision 0035 §5). It gives no right.
+   */
+  readonly fileSource?: string | undefined
 }
 
 interface ImportRowBase {
@@ -251,6 +256,13 @@ export interface OwnRow {
    * is compared in these alone; a new one is opened with all cells.
    */
   readonly touched: readonly string[]
+  /**
+   * Of `touched` the cells that are as they were taken out, in places an upload of this file has changed since
+   * (`again` of OpenedMarks): the program has another value than the file by now.
+   */
+  readonly again?: readonly string[] | undefined
+  /** Of a row whose number was touched: the columns it says nothing in. Asked for `stays` alone. */
+  readonly empty?: readonly string[] | undefined
   /** What the person said to `moved`. What is not open to them (any more) is answered with `moved` again. */
   readonly answer?: MovedAnswer | undefined
 }
@@ -267,6 +279,8 @@ export interface CompareRequest {
   readonly importId: string
   /** Of an upload that goes on after a break. */
   readonly runId: string | null
+  /** As of the upload: what its earlier uploads wrote is no change by somebody else. */
+  readonly fileSource?: string | undefined
   /** `key`: every key field of the type; of a link the id of a record, or of another one that is opened. */
   readonly opens: readonly {
     readonly type: string
@@ -310,6 +324,8 @@ export interface ChangedCell {
   readonly changedSince: boolean
   /** Only with `changedSince`, of an own row: the person is not told of its changes, or the file never showed it. */
   readonly sinceUnknown?: true
+  /** Only with `changedSince`: nobody but uploads of this file changed it, and the file has the value of before. */
+  readonly isAgain?: true
   /** It will wait for the main contractor: in an empty place others fill, or together with a value that is replaced. */
   readonly approval: 'fill' | 'replace' | null
   /** Only when it `proposes`, and another value waits there: it is taken back for this one. */
@@ -351,6 +367,11 @@ interface Compared {
    * The rest is the answer to the row by its number of today. Nothing of it is chosen beforehand.
    */
   readonly lost?: true
+  /**
+   * Only of an own row that was copied and whose record an upload of this file has opened: all its cells are of that
+   * record. `stays`: those of `empty` that the file has filled and where something still stands. An upload empties nothing.
+   */
+  readonly fromFile?: { readonly stays: readonly string[] }
   /**
    * Only of an own row, and only when there is any: links of a list that the person took out of a touched cell and that
    * still stand. An upload only adds, so they stay.

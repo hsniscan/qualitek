@@ -8,11 +8,13 @@ import {
   mayReplace,
   operationOfRun,
   tellOperationPage,
+  writtenByFile,
 } from '../../src/index.ts'
 import type { Cell, ChunkWritten, CompareAnswer } from '../../src/index.ts'
 import { ASKING_DEFINITION, askingIn, filed } from './asking-world.ts'
 import type { Asking } from './asking-world.ts'
 import { fresh } from './import-world.ts'
+import { lastSeqs, openMark, sourceOf } from './own-world.ts'
 import { openWriteDatabase } from './write-world.ts'
 import type { WriteDatabase, Writer } from './write-world.ts'
 
@@ -548,5 +550,97 @@ describe('undoing the upload', () => {
     expect(checked).toMatchObject({ outcome: 'checked' })
     expect(JSON.stringify(checked)).not.toContain('proposals')
     expect(await undone(run, 1)).not.toHaveProperty('accepted')
+  })
+})
+
+describe('a file that was taken out of the table and comes back (decision 0035 §5)', () => {
+  const SOURCE = sourceOf('file')
+  const PATHS = ['stamp', 'seal', 'words']
+  const markOf = async (id: string): Promise<string> =>
+    `${id}:${String((await lastSeqs(db, [id])).get(id))}`
+  const sent = async (
+    who: Writer,
+    id: string,
+    changes: object,
+    source = SOURCE,
+  ): Promise<string> => {
+    const run = await here.up.open(who, 'crates', undefined, source)
+    replyOf(await here.up.send(who, run, 1, [filed(id, changes)], { last: true, ...knows }))
+    return run
+  }
+  const againFor = async (who: Writer, mark: string, source = SOURCE): Promise<unknown> => {
+    const asked = { type: 'crate', source, marks: [openMark(mark)], paths: PATHS }
+    const found = await db.write(here.at, who, (tx, writer) => writtenByFile(tx, writer, asked))
+    return found?.[0]?.map((n) => PATHS[n])
+  }
+  const asked = (
+    who: Writer,
+    { id, mark }: { readonly id: string; readonly mark: string },
+    stamp: string,
+    isAgain: boolean,
+  ): Promise<CompareAnswer | undefined> =>
+    db.write(here.at, who, async (tx, writer) => {
+      const own = { mark, touched: ['stamp'], ...(isAgain ? { again: ['stamp'] } : {}) }
+      const cells = { crate_no: { value: id }, stamp: { value: stamp } }
+      const rows = [{ row: 1, as: null, cells, own }]
+      const file = { importId: 'crates', runId: null, opens: [], standIn: {}, rows, ...knows }
+      const parts = { importingAccess, mayReplace, operationOf: operationOfRun, openMark }
+      const of = { type: 'crate', file: { ...file, fileSource: SOURCE } }
+      const answer = await compareRows(tx, writer, of, parts)
+      if (!answer.ok) throw new Error(answer.code)
+      return answer.rows[0]
+    })
+
+  it('takes back what it asked for once it has the value of before again, and says so first', async () => {
+    const id = await here.crate({ stamp: 'A' })
+    const row = { id, mark: await markOf(id) }
+    await sent(here.sub, id, { stamp: 'B' })
+    expect(await againFor(here.sub, row.mark)).toEqual(['stamp'])
+    expect(await asked(here.sub, row, 'A', true)).toMatchObject({
+      ...{ is: 'differs', cells: [] },
+      withdraws: [{ path: 'stamp', now: { value: 'A' }, asked: { value: 'B' }, by: null }],
+    })
+    // while the file has what was asked for, it goes on waiting
+    expect(await asked(here.sub, row, 'B', false)).toMatchObject({
+      ...{ is: 'differs', cells: [], withdraws: [], waits: ['stamp'] },
+    })
+    await sent(here.sub, id, { stamp: 'A' })
+    expect(await here.open()).toEqual([])
+    expect(await againFor(here.sub, row.mark)).toEqual([])
+  })
+  it('tells a colleague of it, and nobody of another side', async () => {
+    const id = await here.crate({ stamp: 'A' })
+    const mark = await markOf(id)
+    await sent(here.sub, id, { stamp: 'B' })
+    expect(await againFor(here.colleague, mark)).toEqual(['stamp'])
+    const site = await db.person(here.at, ['site'], null)
+    for (const who of [here.main, site]) {
+      expect(await againFor(who, mark)).toEqual([])
+      expect(JSON.stringify(await asked(who, { id, mark }, 'A', true))).not.toContain('"B"')
+    }
+  })
+  it('says nothing of what came another way, was closed, or goes with an upload that is undone', async () => {
+    const id = await here.crate({ stamp: 'A', seal: 'ACC' })
+    const row = { id, mark: await markOf(id) }
+    await load(here.sub, [filed(id, { stamp: 'B' })])
+    // the file is known by another upload, which asked for something else
+    const run = await sent(here.sub, id, { seal: 'REJ' })
+    expect(await againFor(here.sub, row.mark)).toEqual(['seal'])
+    // a cell nobody has touched takes back nothing another file asked for
+    expect(await asked(here.sub, row, 'A', true)).toMatchObject({ is: 'same' })
+    expect(await againFor(here.sub, row.mark, sourceOf('other'))).toBeUndefined()
+    await here.up.undoAll(here.sub, run)
+    expect(await againFor(here.sub, row.mark)).toBeUndefined()
+    expect(await here.open()).toEqual(['stamp: A -> B'])
+  })
+  it('says nothing of a place where nothing stood: an empty cell takes back nothing (240)', async () => {
+    const id = await here.crate()
+    const mark = await markOf(id)
+    await sent(here.sub, id, { outcome: 'blue' })
+    const of = { type: 'crate', source: SOURCE, marks: [openMark(mark)], paths: ['outcome'] }
+    expect(await here.open()).toEqual(['outcome: null -> blue'])
+    expect(
+      await db.write(here.at, here.sub, (tx, writer) => writtenByFile(tx, writer, of)),
+    ).toEqual([[]])
   })
 })

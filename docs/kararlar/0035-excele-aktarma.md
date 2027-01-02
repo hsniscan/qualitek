@@ -92,6 +92,12 @@ Elle yazılan **eski** numara X saymaz: W05 bugün başka bir kaynağınsa değe
 
 Değişip eski haline dönen alan da "değişmiş" sayılır; güvenli yöndür. Geçmişi kişiye kapalı alanda hücre işaretsiz ve "aktarıldığından beri değişmediği bilinmiyor" diye gelir. Yazarken `version` yine sınanır.
 
+**Aynı dosya yeniden yüklenince** (252. karar). Bir dosyanın bütün yüklemeleri, kim yüklemişse, aynı kaynaktandır (`import_run.file_source`); bütünüyle geri alınmış olanlar sayılmaz.
+
+- Bu dosyanın yüklemesinin değiştirdiği hücre, dosyada yeniden ilk değerini taşısa da karşılaştırılır. Programdaki değer aynıysa bir şey denmez; farklıysa işaretsiz gelir: "Bu dosyayla daha önce değiştirilmiş; dosyada eski değer duruyor."
+- Bu dosyanın kendi yazdığı "arada değişmiş" sayılmaz, geri alması da sayılmaz. Ondan sonra başka biri değiştirdiyse çakışmadır ve yukarıdaki tablo geçerlidir.
+- Kopyadan açılan kayıt yeniden sorulmaz: satır bütün hücreleriyle o kayıtla karşılaştırılır. Numarası bu dosyayla değişen satır da sorulmaz.
+
 Dolu VT, onaya giden değer, kırmızı metin ve öteki bütün kurallar karar 0034'teki gibidir; yeni yazma yolu yoktur.
 
 ## 6. Boşaltılan hücre
@@ -174,6 +180,7 @@ cells[].changedSince: true; cells[].sinceUnknown?: true // aktarıldıktan sonra
 | 6-6b | Dosya, iz, özet, düğme ve pencere (ilk denenen hal: dosya iner, olağan yolla da yüklenir) | Ekran |
 | 6-6c | Geri yükleme: tanıma, dokunulmamışı ayırma, kimlik ve "arada değişmiş" | Sıkı |
 | 6-6d | Boşaltılan hücreler | Sıkı |
+| 6-6e | Aynı dosyanın ikinci yüklemesi (252) | Sıkı |
 
 ## 6-6a'nın notları (sunucu)
 
@@ -224,6 +231,22 @@ cells[].changedSince: true; cells[].sinceUnknown?: true // aktarıldıktan sonra
 - Kopyadan açılan kayda geçmeyen sütunlar (kişinin yazamadığı) karşılaştırmada adıyla söylenir; hesaplanan ve bağlı kayıttan gelen sütunlar sayılmaz.
 - Aynı welder'ın ikinci sertifikası: aynı izli ve aynı numaralı satırlar tek numara sayılır, sertifikalar yazılan satıra bağlanır.
 - Hız (`node src/import/test-own-speed.ts`, `apps/web` içinde, ağ hariç): 30.000 satır, 60 sütun, 50 dokunulmuş satır 9,5 sn; bunun 8,8 sn'si özetlerdir, en uzun parça 0,15 sn. İşaretler 75 istekte açılır.
+
+## 6-6e'nin notları (aynı dosyanın ikinci yüklemesi)
+
+- **Kaynak:** `export/open` cevabındaki `source`, `fileMark`'ın gizli anahtarlı 22 harflik özetidir; `fileMark` saklanmaz. Ekran onu yükleme açarken ve her karşılaştırmada `fileSource` olarak geri yollar. Yetki vermez: yanlış bir kaynak yalnız gönderenin kendi uyarılarını değiştirir. Kaynağı olmayan istek önceki gibidir.
+- **`again`** (`export/open`): işaret başına, `seq`'ten sonra bu dosyanın değiştirdiği yollar; yalnız kişinin bütünüyle gördüğü değer ve kendisine söylenen bağ için. Dosya hiç yüklenmemişse cevapta yoktur. Ekran aynı yolları `own.again` ile geri söyler, işaretsiz gelme nedenini sunucu verir (`isAgain`).
+- **Kod:** hangi işlemlerin bu dosyadan olduğunu yalnız `records/import/file-uploads.ts` söyler; `compare-after.ts` bir yerdeki yazılıp geri alınmış değişikliği yok sayar. Böylece geri alınan yükleme, kendisinden önce başkasının yazdığı değeri gizlemez.
+- **Eski numara:** bu dosya W05'i W05A yaptıysa ve dosyada yeniden W05 yazıyorsa satır yine o kayıttır, soru sorulmaz; numara işaretsiz bir fark olarak gelir. Numara artık başkasındaysa `kept` içinde söylenir, satırın gerisi yazılır.
+- **Kopya** (`fromFile`): satır bu dosyanın açtığı kayda gider. Kopyayla gelen ama kişinin yazamadığı değerler (NDT oranı) yeniden söylenmez. Dosyanın doldurduğu, sonra dosyada boşaltılan hücre `stays` ile gelir ve "sildiniz" diye sayılır; hangi hücrelerin boş olduğunu ekran `own.empty` ile söyler.
+- Çoklu bağa bu dosyanın eklediği, sonra hücreden çıkarılan numara `takenOut` içinde söylenir.
+- Kişinin dosyaya eklediği işaretsiz satır da kaynağa bakar: dosyanın açtığı ya da yazdığı kaydı sonra başkası değiştirdiyse fark işaretsiz gelir.
+- Yarım kalan yüklemede açılmış kopya da artık yeniden sorulmaz (6-6c1'in son notunun yerine geçer).
+- **Onay bekleyen değer** (239. kararın uygulanması): bu dosyanın yüklemelerinin istediği ve hâlâ bekleyen değer de dosyanın yazdığı yer sayılır. Taşeron 7 isteyip dosyada 4'e dönerse hücre karşılaştırılır ve öneri "Geri çekilecek öneriler" listesinde, 239'daki gibi işaretli gelir; dosyada 7 duruyorsa bekleyiş sürer. Yalnız soran tarafın kendi önerisi sayılır (`openProposals`), başka tarafınki `again` içinde de söylenmez. Dokunulmamış hücre, başka bir dosyanın ya da tablonun açtığı öneriyi geri çekmez.
+- **Bilinen sınır:** programda boş olan yere istenen değer dosyada yeniden silinirse öneri bekler ve bu söylenmez; boş hücre bir şey söylemez (240).
+- **İzsiz satırla birlikte** (6-6c2'nin C1 kuralı): bu dosyanın değiştirdiği kaydın ya da açtığı kopyanın numarasını taşıyan izsiz satır, değerleri farklıysa ikisini de durdurur (`key_twice`).
+- **Hız:** 90.000 değişiklik ve 20.000 bekleyen öneri olan projede, istatistiksiz, 400 işaretli `export/open` en çok 0,13 saniye.
+- Aynı dosyanın başka bir kopyasını yükleyen kişi, ötekinin yazdığı ve kendi dosyasında olmayan değerleri bu sözle görür.
 
 ## Kabul ölçütleri
 

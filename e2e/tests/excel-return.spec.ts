@@ -541,6 +541,26 @@ test('a subcontractor changes a result that stands: it waits for a yes, and an u
     await button(dialog, 'Tabloya dön').click()
     await expect(dialog).toHaveCount(0)
   })
+  await test.step('with the old result in the same file it takes its own question back, and sees so first', async () => {
+    await button(page, 'Excel yükle').click()
+    await compare(await file.with((rows) => rows))
+    await expect(dialog).toContainText('Geri çekilecek öneriler (1)')
+    await expect(dialog).not.toContainText('Ana firmanın onayına gidecek')
+    await page.screenshot({ path: test.info().outputPath('13-oneri-geri-cekilir.png') })
+    const before = await history(all.weld(0))
+    await button(dialog, '1 öneriyi geri çek').click()
+    await expect(dialog).toContainText('1 bekleyen öneri geri çekildi.')
+    expect(await history(all.weld(0))).toBe(before)
+    await button(dialog, 'Tabloya dön').click()
+    await expect(dialog).toHaveCount(0)
+    // Nothing waits by now: the file is as it was taken out.
+    await button(page, 'Excel yükle').click()
+    await compare(await file.with((rows) => rows))
+    await expect(dialog).not.toContainText('Geri çekilecek öneriler')
+    await button(dialog, 'Geri dön').click()
+    await button(dialog, 'Vazgeç').click()
+    await expect(dialog).toHaveCount(0)
+  })
 
   const heats = (...welds: readonly string[]): Promise<ChosenFile> =>
     file.with((rows, at) => {
@@ -628,5 +648,77 @@ test('a subcontractor changes a result that stands: it waits for a yes, and an u
     await button(dialog, 'Sürdür').click()
     await expect(title('Yükleme bitti')).toBeVisible()
     expect(await history(all.weld(4))).toBe(before + 1)
+  })
+})
+
+test('the same file comes back again and again: a value that is put back is shown, and a copy is asked about once', async ({
+  visitor,
+  installation,
+}) => {
+  const it = await log(visitor, installation)
+  const { page, dialog, title, write, weld } = it
+  const file = await takenOut(page)
+  let [inches, hasCopy, copied] = [3, false, 5]
+  /** The one file, as the person has it by now. */
+  const sent = (): Promise<ChosenFile> =>
+    file.with((rows, at) => {
+      const own = rowOf(rows, at, 'ISO-01001', 'W04')
+      put(rows, own, at('size_inch'), inches)
+      if (!hasCopy) return rows
+      const copy = [...(rows[rowOf(rows, at, 'ISO-01001', 'W07')] ?? [])]
+      copy[at('weld_no')] = 'W77'
+      copy[at('size_inch')] = copied
+      return [...rows, copy]
+    })
+  const stands = async (): Promise<string> => JSON.stringify(await it.standing(weld(3)))
+  const before = size(3)
+  const written = async (said: string): Promise<void> => {
+    await write.click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await expect(dialog).toContainText(said)
+    await button(dialog, 'Tabloya dön').click()
+  }
+
+  await test.step('the value is changed and uploaded', async () => {
+    await it.choose(await sent())
+    await expect(write).toHaveText('1 kaydı yaz')
+    await written('1 kayıt değişti')
+    expect(await stands()).toContain('"size_inch":3')
+  })
+  await test.step('the old value in the same file is a difference, and not ticked', async () => {
+    inches = before
+    await it.choose(await sent())
+    await expect(dialog).toContainText(
+      'Bu dosyayla daha önce değiştirilmiş; dosyada eski değer duruyor.',
+    )
+    await expect(write).toBeDisabled()
+    await it.shots('14-dosyada-eski-deger')
+    await dialog.getByRole('checkbox').last().check()
+    await expect(write).toHaveText('1 kaydı yaz')
+    await written('1 kayıt değişti')
+    expect(await stands()).toContain(`"size_inch":${String(before)}`)
+  })
+  await test.step('another value goes on as if the file had been taken out now', async () => {
+    inches = 9
+    hasCopy = true
+    await it.choose(await sent())
+    await button(dialog, 'Hepsini yeni kayıt olarak aç').click()
+    await expect(write).toHaveText('2 kaydı yaz')
+    await written('1 kayıt eklendi')
+    await expect(status(page)).toContainText('21 kayıt')
+  })
+  await test.step('the copied row is its own record by now, and nothing is asked', async () => {
+    await it.choose(await sent())
+    await expect(dialog).not.toContainText('Kopyalanmış')
+    await expect(write).toBeDisabled()
+    await button(dialog, 'Geri dön').click()
+    await button(dialog, 'Vazgeç').click()
+    copied = 7
+    await it.choose(await sent())
+    await expect(dialog).not.toContainText('Kopyalanmış')
+    await expect(write).toHaveText('1 kaydı yaz')
+    await it.shots('15-kopyanin-ikinci-yuklemesi')
+    await written('1 kayıt değişti')
+    await expect(status(page)).toContainText('21 kayıt')
   })
 })

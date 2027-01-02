@@ -60,17 +60,17 @@ export async function changedSince(
   }
 }
 
-/** Of these the records the operation opened. */
+/** Of these the records the operations opened. */
 export async function openedIn(
   tx: ScopedDb,
   { at }: RecordWriter,
-  operationId: string,
+  operations: readonly string[],
   ids: readonly string[],
 ): Promise<ReadonlySet<string>> {
-  if (ids.length === 0) return new Set()
+  if (ids.length === 0 || operations.length === 0) return new Set()
   const { rows } = await sql<{ id: string }>`
     select c.record_id as id from record_change c
      where c.record_id = any (${ids}::uuid[]) and ${inProject('c', at)} and c.path = ${CREATED}
-       and c.operation_id = ${operationId}::uuid`.execute(tx)
+       and c.operation_id = any (${operations}::uuid[])`.execute(tx)
   return new Set(rows.map(({ id }) => id))
 }

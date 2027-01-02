@@ -9,26 +9,30 @@ import type { OpenWorkbook } from './read/client.ts'
 import type { CellValue } from './read/contract.ts'
 import { SheetWork, type WorkSetup } from './sheet-work.ts'
 import { OPENING, SETUP } from './test-import.ts'
-import { edited, openedMarks, PATHS, pathsOf, type Cells } from './test-own.ts'
+import { edited, openedMarks, PATHS, pathsOf, SOURCE, type Cells } from './test-own.ts'
 
 // A file that was taken out of the table and comes back (decision 0035 §5). The marks are opened as the server does it.
 
 const at = (path: string): number => PATHS.indexOf(path) + 1
 /** `closed`: fields this person does not see all of; `gone`: marks nobody knows. */
+type Again = Readonly<Record<string, readonly string[]>>
 function open(
   work: SheetWork,
   closed: readonly string[] = [],
   gone: readonly string[] = [],
   paths: readonly string[] = PATHS,
+  again?: Again,
 ): void {
   for (let next = work.nextMarks(); next !== null; next = work.nextMarks())
-    work.marksTold(openedMarks(next, { closed, gone, paths }))
+    work.marksTold(openedMarks(next, { closed, gone, paths, again }))
 }
 interface Sent {
   readonly row: number
   readonly own?: {
     readonly mark: string
     readonly touched: readonly string[]
+    readonly again?: readonly string[]
+    readonly empty?: readonly string[]
     readonly answer?: object
   }
 }
@@ -37,9 +41,10 @@ async function back(
   closed: readonly string[] = [],
   gone: readonly string[] = [],
   setup: WorkSetup = SETUP,
+  again?: Again,
 ): Promise<SheetWork> {
   const { work } = await workOn(file, { ...setup, projectId: 'p1' })
-  open(work, closed, gone, pathsOf(setup))
+  open(work, closed, gone, pathsOf(setup), again)
   await work.recognise([])
   return work
 }
@@ -501,4 +506,88 @@ it('counts of rows with another number only those that may have it, and says wha
   expect(short).toMatchObject({ emptied: ['grove'] })
   expect(work.leftCells(0, 9)).toMatchObject([{ row: 5, path: 'tree', code: 'number_kept' }])
   expect(work.sayMoved({ group: 'renumbered' }, { do: 'renumber' })).toEqual({ rows: 1 })
+})
+
+it('asks about a cell an earlier upload of the file has changed, and ticks it only when the person does', async () => {
+  const again = { 'MARK-2': ['height'] }
+  const as = await back(await edited(3, (rows) => rows), [], [], SETUP, again)
+  as.startCompare(false)
+  const first = JSON.parse(as.nextCompare(null, 9)?.text ?? '{}') as { fileSource?: string }
+  expect(first.fileSource).toBe(SOURCE)
+  const work = await back(await edited(3, (rows) => rows), [], [], SETUP, again)
+  const [one, ...others] = ask(work, () =>
+    found('differs', { cells: [cell('height', 7, 4, { changedSince: true, isAgain: true })] }),
+  )
+  expect(others).toEqual([])
+  expect(one).toMatchObject({ row: 6, own: { touched: ['height'], again: ['height'] } })
+  // nobody has touched it, and it is not said that somebody did
+  expect(work.settle()).toMatchObject({ toSend: 0, own: { rows: 0, cells: 0, untouched: 2 } })
+  // one that was written anew is as any other
+  const other = await edited(3, (rows) => {
+    rows[2]?.splice(at('height'), 1, 99)
+    return rows
+  })
+  const [touched] = ask(await back(other, [], [], SETUP, again))
+  expect(touched?.own).toMatchObject({ touched: ['height'] })
+  expect(touched?.own?.again).toBeUndefined()
+})
+
+it('says nothing of an empty cell the file had filled before but that it stays', async () => {
+  const empty = await edited(2, (rows) => rows)
+  const work = await back(empty, [], [], SETUP, { 'MARK-0': ['tree', 'height'] })
+  const [one] = ask(work)
+  // the old number of the file is no question which record the row is
+  expect(one?.own).toMatchObject({ touched: ['tree', 'height'], again: ['tree', 'height'] })
+  expect(one?.own?.empty).toBeUndefined()
+  expect(work.settle().groups.renumbered.count).toBe(0)
+})
+
+it('takes a copied row for the record an earlier upload has opened, with all its cells', async () => {
+  const file = await edited(3, (rows) => [
+    ...rows,
+    (rows[0] ?? []).with(at('tree'), 'T-8').with(at('height'), null),
+  ])
+  const work = await back(file)
+  const [one] = ask(work, () =>
+    found('differs', {
+      cells: [cell('north.report', 'N-9', 'N-0')],
+      fromFile: { stays: ['height'] },
+    }),
+  )
+  expect(one?.own?.empty).toContain('height')
+  const settled = work.settle()
+  expect(settled.groups.copied.count).toBe(0)
+  expect(settled).toMatchObject({ toSend: 1, own: { emptied: 1 } })
+  // where nothing stands by now, nothing is said of the empty cell
+  const other = await back(file)
+  ask(other, () => found('same', { fromFile: { stays: [] } }))
+  expect(other.settle()).toMatchObject({ toSend: 0, own: { emptied: 0 } })
+})
+
+it('writes no row without a mark over a record an earlier upload of the file has changed or opened', async () => {
+  const changed = await back(
+    await edited(3, (rows) => [...rows, pasted(rows[0])]),
+    ...([[], [], SETUP, { 'MARK-0': ['height'] }] as const),
+  )
+  expect(ask(changed)).toEqual([])
+  expect(changed.settle()).toMatchObject({
+    ...{ toSend: 0, own: { untouched: 2, added: 1 } },
+    refusals: [{ code: 'key_twice', count: 2 }],
+  })
+
+  const opened = (rows: Cells[], height: number): Cells[] => {
+    const copy = (rows[0] ?? []).with(at('tree'), 'T-8')
+    return [...rows, copy, pasted(copy, 'height', height)]
+  }
+  const apart = await back(await edited(3, (rows) => opened(rows, 77)))
+  expect(ask(apart)).toEqual([])
+  expect(apart.settle()).toMatchObject({
+    ...{ toSend: 0, refusals: [{ code: 'key_twice', count: 2 }] },
+  })
+  // the same values: one of them is enough, and the record is not asked about
+  const alike = await back(await edited(3, (rows) => opened(rows, 1)))
+  expect(ask(alike, () => found('same', { fromFile: { stays: [] } }))).toHaveLength(1)
+  expect(alike.settle()).toMatchObject({
+    ...{ toSend: 0, groups: { repeated: { count: 1 }, copied: { count: 0 } } },
+  })
 })

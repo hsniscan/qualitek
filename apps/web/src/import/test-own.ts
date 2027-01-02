@@ -81,6 +81,8 @@ export async function edited(
 }
 
 const KEY = 'AAECAwQFBgcICQoLDA0ODw'
+/** What the uploads of the file are known by. */
+export const SOURCE = 'file-source-0123456789'
 /** As the server opens them. `closed`: fields this person does not see all of; `gone`: marks nobody knows. */
 export function openedMarks(
   { marks }: Pick<OpenMarksAsked, 'marks'>,
@@ -88,16 +90,24 @@ export function openedMarks(
     closed = [],
     gone = [],
     paths = PATHS,
+    again,
   }: {
     readonly closed?: readonly string[]
     readonly gone?: readonly string[]
     readonly paths?: readonly string[]
+    /** By the mark of a row, what an earlier upload of this file has changed since. */
+    readonly again?: Readonly<Record<string, readonly string[]>> | undefined
   } = {},
 ): OpenedMarks {
   const own = new RowMarks()
   own.setRow(KEY)
   const keys = paths.map((path) => (closed.includes(path) ? null : own.fieldKey(path)))
-  return { paths: [...paths], rows: marks.map((one) => (gone.includes(one) ? null : keys)) }
+  const changed = marks.map((one) => (again?.[one] ?? []).map((path) => paths.indexOf(path)))
+  return {
+    ...{ paths: [...paths], source: SOURCE },
+    rows: marks.map((one) => (gone.includes(one) ? null : keys)),
+    ...(again === undefined ? {} : { again: changed }),
+  }
 }
 
 interface OwnAsked {

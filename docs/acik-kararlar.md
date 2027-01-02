@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Son kararlar 2 Ocak 2027'de verildi (239 ile 251). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Son kararlar 2 Ocak 2027'de verildi (239 ile 252). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
@@ -376,6 +376,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 249. **Aktarılan dosyada silinen değer sorulur ve işaretsiz gelir** (2 Ocak 2027): işaretlenmezse programda kalır. Kayıt: karar 0035 §6.
 250. **Excel'de kopyalanıp numarası değiştirilen satır topluca sorulur** (2 Ocak 2027): "yeni kayıt olarak açılsın mı"; sorulmadan açılmaz. Kayıt: karar 0035 §5.
 251. **Yeniden seçilen izometriyle geri gelen spool görülmeden kaydolmaz** (2 Ocak 2027): yeni satırda olmayan bir izometri yazılıp pencerede "Var olanı kullan" ile önceki izometri seçilirse spool geri gelir, satır ise kişi o satıra girip Enter'a basana kadar bekler. Kayıt: karar 0024, "Geri gelen değer".
+252. **Aynı aktarılan dosya ikinci kez yüklenince fark gösterilir** (2 Ocak 2027): bu dosyayla değişen hücrede dosya yeniden eski değeri taşıyorsa "programda 7, dosyada 4" diye işaretsiz gelir; işaretlenirse yazılır. Aynı dosyayla günlerce çalışılabilir. Kayıt: karar 0035 §5.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

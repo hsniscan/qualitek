@@ -44,4 +44,8 @@ export interface Pointed {
   readonly by: 'number' | 'former' | 'choice' | 'mark'
   /** Of an own row that changes the record of its mark. */
   readonly own?: OwnFound
+  /** An upload of the same file has opened the record: of an own row that was copied. */
+  readonly fromFile?: Pick<OwnFound, 'empty' | 'touched' | 'again'>
+  /** Parts of the number in the file that the record does not get. */
+  readonly kept?: CompareAnswer['kept']
 }
