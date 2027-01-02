@@ -10,10 +10,43 @@ import { againOf, lastSeqs, openMark, sourceOf, undone, uploaded } from './own-w
 import { changed, openWriteDatabase, row } from './write-world.ts'
 import type { WriteDatabase } from './write-world.ts'
 
-const DEFINITION: JsonObject = change(COMPARE_DEFINITION, {
-  at: ['record_types', 'joint', 'fields', 'papers'],
-  set: { label: { tr: 'x', en: 'x' }, type: 'link', to: 'paper', many: true },
-})
+const label = { tr: 'x', en: 'x' }
+const DEFINITION: JsonObject = change(
+  COMPARE_DEFINITION,
+  {
+    at: ['record_types', 'joint', 'fields', 'papers'],
+    set: { label, type: 'link', to: 'paper', many: true },
+  },
+  // the share of a joint follows its size
+  { at: ['record_types', 'joint', 'fields', 'share'], set: { label, type: 'number' } },
+  {
+    at: ['record_types', 'joint', 'fields', 'share_rule'],
+    set: { label, type: 'text', editable_by: [] },
+  },
+  {
+    at: ['record_types', 'norm'],
+    set: {
+      ...{ label, module: 'jobs', key: ['norm_no'] },
+      fields: {
+        norm_no: { label, type: 'text', required: true },
+        size: { label, type: 'number' },
+        share: { label, type: 'number' },
+      },
+    },
+  },
+  { at: ['roles', 'loader', 'records', 'norm'], set: ['read', 'create'] },
+  {
+    at: ['rules'],
+    set: [
+      {
+        ...{ id: 'joint_share', module: 'jobs', label, record_type: 'joint' },
+        on: ['create', 'update:size'],
+        lookup: { table: 'norm', prefer: 'highest', match: ['size'] },
+        do: [{ set: 'share', to: 'lookup.share', row: { share_rule: 'norm_no' } }],
+      },
+    ],
+  },
+)
 let db: WriteDatabase
 let desk: Desk
 beforeAll(async () => {
@@ -240,12 +273,102 @@ it('puts to the person what somebody has changed in a row the person had added',
   expect(await ask(5, {})).toEqual({ size: [7, 5, 'sure'] })
 })
 
+describe('two people with a copy of the same file', () => {
+  const asOther = async <T>(who: Desk['who'], work: () => Promise<T>): Promise<T> => {
+    const mine = desk
+    desk = { ...mine, who }
+    try {
+      return await work()
+    } finally {
+      desk = mine
+    }
+  }
+  const people = {
+    'two of one company': () => db.person(desk.at, ['loader']),
+    'the main company and a subcontractor': async () => {
+      // theirs, so that they see it
+      await by({ firm: desk.at.us })
+      mark = `${at.joint}:${String((await lastSeqs(db, [at.joint])).get(at.joint))}`
+      const sub = await db.person(desk.at, ['own_loader'], desk.at.us)
+      desk = { ...desk, who: await db.person(desk.at, ['loader'], null) }
+      return sub
+    },
+  }
+  for (const [name, second] of Object.entries(people)) {
+    it(`what the other has written is a conflict, and is theirs: ${name}`, async () => {
+      const other = await second()
+      await uploaded(desk, SOURCE, [await filled({ size: 7 })])
+      await asOther(other, async () => {
+        expect(await againOf(desk, SOURCE, mark, ['size'])).toEqual([])
+        expect(cellsOf(await again({ size: val(8) }))).toEqual({ size: [7, 8, 'changed'] })
+        expect(await again()).toMatchObject({ is: 'same' })
+        // once they have said yes it is their own, and a conflict for the first one
+        await uploaded(desk, SOURCE, [await filled({ size: 8 })])
+        expect(cellsOf(await again({ size: val(6) }))).toEqual({ size: [8, 6, 'sure'] })
+      })
+      expect(cellsOf(await again({ size: val(7) }))).toEqual({ size: [8, 7, 'changed'] })
+      expect(cellsOf(await again())).toEqual({ size: [8, 4, 'changed'] })
+    })
+  }
+  it('two copied rows of one number are two joints: the second person is asked', async () => {
+    const id = randomUUID()
+    const values = joint('W08', { size: 5, kind: 'blue' })
+    await uploaded(desk, SOURCE, [{ op: 'create', id, type: 'joint', row: 5, values }])
+    const other = await db.person(desk.at, ['loader'])
+    await asOther(other, async () => {
+      // that they have uploaded the file too changes nothing
+      await uploaded(desk, SOURCE, [await filled({ size: 7 })])
+      expect(await again({ joint_no: val('W08'), size: val(9) })).toMatchObject({
+        ...{ is: 'moved', canOpen: false, holders: [{ id }] },
+      })
+    })
+    expect(await again({ joint_no: val('W08'), size: val(5), kind: val('blue') })).toMatchObject({
+      ...{ is: 'same', id },
+    })
+  })
+})
+
+it('a value that a rule gave with the upload is no change of the file', async () => {
+  for (const [size, share] of [
+    [4, 10],
+    [7, 20],
+  ])
+    await put(desk, row('norm', { norm_no: `N${String(size)}`, size, share }))
+  await uploaded(desk, SOURCE, [await filled({ size: 7 })])
+  const { rows } = await db.owner.query<{ share: number }>(
+    `select (data->>'share')::int as share from record where id = $1`,
+    [at.joint],
+  )
+  expect(rows).toEqual([{ share: 20 }])
+  expect(await againOf(desk, SOURCE, mark, ['size', 'share'])).toEqual(['size'])
+  // one that the person wrote is
+  await uploaded(desk, SOURCE, [await filled({ share: 30 })])
+  expect(await againOf(desk, SOURCE, mark, ['size', 'share'])).toEqual(['size', 'share'])
+})
+
+it('says nothing of a place an undone upload wrote, also where its value stands by somebody else', async () => {
+  await uploaded(desk, SOURCE, [await filled({ kind: 'blue' })])
+  const second = await uploaded(desk, SOURCE, [await filled({ size: 7 })])
+  await by({ size: 9 })
+  await by({ size: 7 })
+  // what was changed after it stays as it is
+  await undone(desk, second)
+  expect(await againOf(desk, SOURCE, mark, ['kind', 'size'])).toEqual(['kind'])
+  expect(cellsOf(await again({ size: val(8) }))).toEqual({
+    ...{ kind: ['blue', 'red', 'again'], size: [7, 8, 'changed'] },
+  })
+})
+
 it('says nothing of a link the person is not told of', async () => {
   const theirPaper = randomUUID()
   await put(desk, row('paper', { paper_no: 'WP-9', owner: desk.at.them }, theirPaper))
   await uploaded(desk, SOURCE, [await filled({ paper: { id: theirPaper }, size: 7 })])
   await by({ paper: { id: at.paper } })
   expect(await againOf(desk, SOURCE, mark, ['paper'])).toEqual(['paper'])
-  const helper = { ...desk, who: await db.person(desk.at, ['own_loader'], desk.at.us) }
-  expect(await againOf(helper, SOURCE, mark, ['paper', 'size'])).toEqual(['size'])
+  // the person sees less than on the day of the upload
+  await db.owner.query(`update project_member set role_keys = '{own_loader}' where user_id = $1`, [
+    desk.who.userId,
+  ])
+  await db.owner.query('update record set party_id = $2 where id = $1', [at.joint, desk.at.us])
+  expect(await againOf(desk, SOURCE, mark, ['paper', 'size'])).toEqual(['size'])
 })
