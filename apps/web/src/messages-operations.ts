@@ -4,7 +4,7 @@ export const operationsTr = {
   operations_heading: 'Son işlemler',
   operations_list_heading: 'Birden çok kaydı değiştirenler',
   operations_intro:
-    'Çok sayıda kaydı birden değiştiren işlemler, en yenisi üstte. Tek hücrede yapılan değişiklikler satırın geçmişindedir.',
+    'Çok sayıda kaydı birden değiştiren işlemler, en yenisi üstte. Tek hücrede yapılan değişiklikler satırın geçmişindedir. Tabloda yazıp onaya gönderdiğiniz değer buradan geri alınmaz; onu tablonun üstündeki "Önerilerim"den geri çekin.',
   operations_none: 'Henüz böyle bir işlem yok.',
   operations_older: 'Daha eskileri göster',
   operations_older_pending: 'Okunuyor…',
@@ -58,7 +58,7 @@ export const operationsEn: Record<keyof typeof operationsTr, string> = {
   operations_heading: 'Recent operations',
   operations_list_heading: 'Changes of many records',
   operations_intro:
-    'Operations that changed many records at once, the newest first. A change of a single cell is in the history of its row.',
+    'Operations that changed many records at once, the newest first. A change of a single cell is in the history of its row. A value you typed in a table and sent for approval is not undone here; take it back under "My proposals" over the table.',
   operations_none: 'There is no such operation yet.',
   operations_older: 'Show older ones',
   operations_older_pending: 'Reading…',

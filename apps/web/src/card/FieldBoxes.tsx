@@ -217,7 +217,8 @@ export function InnerRows({
               {columns.map((column) => (
                 <td key={column.path}>
                   <CardValue
-                    {...{ kit, record: inside }}
+                    // What is written there is no field of the record by that name.
+                    {...{ kit: { ...kit, hand: null }, record: inside }}
                     field={{ ...column, path: column.path.slice(field.length + 1) }}
                   />
                 </td>

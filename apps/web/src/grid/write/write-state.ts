@@ -21,6 +21,7 @@ import {
   overAsked,
   type AskedIn,
   type AskedNotice,
+  type Waits,
 } from './asked.ts'
 import { askedOfText, clashed, confirmed, failed, gone, isUnsure, listed } from './pending-fate.ts'
 import {
@@ -134,6 +135,10 @@ export interface WriteState {
   readonly names: PlaceNames
   /** By record: what waits for a yes by what was done here, or does not any more (asked.ts). */
   readonly asked: ReadonlyMap<string, AskedIn>
+  /** By record: what waits for a yes as the page has read it. */
+  readonly waiting: ReadonlyMap<string, readonly Waits[]>
+  /** When something was asked for or taken back here last. */
+  readonly askedAt: number
   readonly told: AskedNotice | null
 }
 
@@ -152,7 +157,7 @@ export const NOTHING: WriteState = {
   ...{ forgottenAt: 0, nameless: new Set(), opened: [], standing: null },
   ...{ steps: NO_STEPS, notice: null, linking: null, unopened: new Set(), outdated: 0 },
   names: new Map(),
-  ...{ asked: new Map(), told: null },
+  ...{ asked: new Map(), waiting: new Map(), askedAt: 0, told: null },
 }
 
 const KEPT_SAVED = 1000
@@ -200,7 +205,8 @@ export const forgotten = (state: WriteState, turn: number): WriteState => ({
   ...{ ...state, queue: state.queue.map(withoutNames), forgottenAt: turn },
   ...{ rows: new Map(), meanwhile: new Map(), warnings: new Map(), nameless: new Set() },
   ...{ opened: [], steps: forgottenSteps(state.steps), notice: forgottenNotice(state.notice) },
-  ...{ linking: null, unopened: new Set(), asked: new Map(), told: null },
+  ...{ linking: null, unopened: new Set() },
+  ...{ asked: new Map(), waiting: new Map(), told: null },
 })
 
 /** What this person has written since `before` may be what a drawing gives: the next row asks for that again. */

@@ -1,10 +1,11 @@
 import type { ReactElement, ReactNode } from 'react'
-import { AlertIcon, WarningIcon } from '../../ui/icons.tsx'
+import { AlertIcon, ClockIcon, WarningIcon } from '../../ui/icons.tsx'
 import { cellView, type CellContext } from '../cell-value.ts'
 import type { GridColumn, GridRow } from '../types.ts'
 import { misfitTitle } from './marks.ts'
 
-const LOOK = { misfit: 'mark is-misfit', doubt: 'mark is-doubt' } as const
+const LOOK = { misfit: 'mark is-misfit', doubt: 'mark is-doubt', asked: 'mark is-asked' } as const
+const SIGN = { misfit: AlertIcon, doubt: WarningIcon, asked: ClockIcon } as const
 
 /**
  * What is marked, with its sign before it: the colour is not the only one. `title`: under the pointer; `said`: behind it
@@ -16,14 +17,15 @@ export function Mark({
   said,
   children,
 }: {
-  readonly kind: 'misfit' | 'doubt'
+  readonly kind: keyof typeof LOOK
   readonly title: string
   readonly said: string
   readonly children: ReactNode
 }): ReactElement {
+  const Sign = SIGN[kind]
   return (
     <span className={LOOK[kind]} title={title}>
-      {kind === 'misfit' ? <AlertIcon /> : <WarningIcon />}
+      <Sign />
       {children}
       <span className="visually-hidden mark-said">{said}</span>
     </span>

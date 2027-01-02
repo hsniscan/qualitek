@@ -596,7 +596,15 @@ function reverted(
     })
     return forget(fallen(half, press, { code: wrong.code ?? 'changed', cells: now_, done: cells }))
   }
-  const worked = workedThrough(next, press, (last) => [flipped(last)])
+  const undone = (last: Step): Step => {
+    const { whole } = last
+    const step_ = flipped(last)
+    // A part of it waited for a yes: done again it is asked for with the rest (asked.ts).
+    return whole === undefined || isOld || press.way !== 'undo'
+      ? step_
+      : { ...step_, operation: null, left: whole }
+  }
+  const worked = workedThrough(next, press, (last) => [undone(last)])
   return forget({ ...worked, notice: told() })
 }
 

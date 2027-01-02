@@ -35,6 +35,29 @@
   vertical-align: -2px;
 }
 
+/* It waits for a yes, and is not wrong: no colour of its own. */
+.mark.is-asked {
+  font-weight: var(--weight-body);
+}
+
+.mark.is-asked > .icon {
+  color: var(--color-accent);
+}
+
+/* In the corner: a narrow cell has no room for it beside the value, and the value is what stands there. */
+.grid-cell .mark.is-asked > .icon {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+}
+
+.grid-cell:has(.mark.is-asked) {
+  padding-right: var(--space-1);
+}
+
 /* What is copied is what stands there. */
 .mark-said {
   user-select: none;
@@ -112,6 +135,64 @@
 .mark-note {
   color: var(--color-error);
   font-size: var(--text-xs);
+}
+
+.waits-note {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-body);
+  line-height: 18px;
+  text-align: start;
+  white-space: normal;
+}
+
+.waits-note p {
+  margin: 0;
+}
+
+.waits-what {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.waits-what > .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--color-accent);
+}
+
+.waits-act {
+  min-height: 32px;
+  margin-top: var(--space-1);
+  padding: 0 var(--space-3);
+  border: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  /* What is said under a cell lets every press through but this one. */
+  pointer-events: auto;
+}
+
+.waits-act:hover {
+  background: var(--color-subtle);
+}
+
+@media (pointer: coarse) {
+  .waits-act {
+    min-height: 44px;
+  }
 }
 
 @media (forced-colors: active) {

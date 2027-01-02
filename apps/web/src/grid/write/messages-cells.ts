@@ -19,6 +19,10 @@ export const cellsTr = {
   asked_withdraw_gone: 'Bu öneri geri çekilemedi: size ait değil ya da artık görünmüyor.',
   asked_withdraw_failed: 'Öneriniz geri çekilemedi. Yeniden deneyin.',
   said_not_saved_only: 'Kaydedilmedi. {reason}',
+  waits_main: 'Ana firma onaylayınca yazılır.',
+  waits_decide: 'Onaylanınca yazılır.',
+  waits_colleague: 'Firmanızdan başka biri önerdi.',
+  waits_back: 'Önerimi geri çek',
 
   not_yet: 'Bu hücreye buradan henüz yazılamıyor.',
   one_cell: 'Buraya tek hücre yapıştırılabilir. Kopyaladığınızda birden çok hücre ya da satır var.',
@@ -189,6 +193,10 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
     'This proposal could not be taken back: it is not yours or is no longer shown to you.',
   asked_withdraw_failed: 'Your proposal could not be taken back. Try again.',
   said_not_saved_only: 'Not saved. {reason}',
+  waits_main: 'It is written once the main contractor approves it.',
+  waits_decide: 'It is written once it is approved.',
+  waits_colleague: 'Somebody else of your company proposed it.',
+  waits_back: 'Take my proposal back',
 
   not_yet: 'This cell cannot be written from here yet.',
   one_cell: 'Only one cell can be pasted here. What you copied has several cells or rows.',

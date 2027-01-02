@@ -1,6 +1,6 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { ListedRecord, OptionsAsked, RecordsClient } from '../api/records-client.ts'
-import type { ProposalCounts } from '../api/proposals-schema.ts'
+import type { Proposal, ProposalCounts } from '../api/proposals-schema.ts'
 import type { TableView } from '../api/views-client.ts'
 import { filterOf, type SortChoice, type TableQuery } from '../grid/filters/query.ts'
 import type { AskOptions } from '../grid/filters/types.ts'
@@ -76,6 +76,11 @@ export interface TableReader {
   readonly leftovers: (turn: LeftTurn) => Promise<Leftovers | null>
   /** How much waits for a yes here; null: it could not be read, or nobody is told who changes nothing here. */
   readonly proposals: (signal: AbortSignal) => Promise<ProposalCounts | null>
+  /** Which values of these records wait for that; at most 200 records. Null: as above. */
+  readonly waiting: (
+    records: readonly string[],
+    isWanted: () => boolean,
+  ) => Promise<readonly Proposal[] | null>
 }
 
 const NOTHING_LEFT: Leftovers = { groups: [], more: false, doubtful: 0 }
@@ -252,6 +257,21 @@ export function tableReader(options: TableReaderOptions): TableReader {
     const isWanted = (): boolean => isOpen() && !signal.aborted
     return last(() => records.proposals.count(projectId, recordType, signal), isWanted)
   }
+  const waiting: TableReader['waiting'] = async (recordIds, isStillWanted) => {
+    const isWanted = (): boolean => isOpen() && isStillWanted()
+    let all: readonly Proposal[] = []
+    for (;;) {
+      const after = all.at(-1)?.id
+      const asked = {
+        ...{ recordIds, status: 'open' as const },
+        ...(after === undefined ? {} : { after }),
+      }
+      const page = await last(() => records.proposals.list(projectId, recordType, asked), isWanted)
+      if (page === null) return null
+      all = [...all, ...page.proposals]
+      if (!page.hasMore || page.proposals.length === 0) return all
+    }
+  }
   /** What the view says cannot be is not asked. */
   const leftovers = async ({ signal, isAnew }: LeftTurn): Promise<Leftovers | null> => {
     const [hasTexts, hasDoubts] = [view.texts === true, view.doubts !== undefined]
@@ -275,5 +295,13 @@ export function tableReader(options: TableReaderOptions): TableReader {
     if (counted !== null) left.keep(about, now)
     return now
   }
-  return { leftovers, proposals, source, options: optionsOf, cellOptions: optionsOf, deleted }
+  return {
+    leftovers,
+    proposals,
+    waiting,
+    source,
+    options: optionsOf,
+    cellOptions: optionsOf,
+    deleted,
+  }
 }

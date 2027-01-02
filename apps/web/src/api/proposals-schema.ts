@@ -116,8 +116,8 @@ export const withdrawnSchema = z.object({ withdrawn: z.array(z.string()), skippe
 export type Withdrawn = z.infer<typeof withdrawnSchema>
 
 export interface ProposalsAsked {
-  /** Those the person may decide, or those of their own side. */
-  readonly side: 'decide' | 'own'
+  /** Those the person may decide, or those of their own side; left out: both. */
+  readonly side?: 'decide' | 'own'
   readonly status: ProposalStatus
   /** At most 200. */
   readonly recordIds?: readonly string[]
