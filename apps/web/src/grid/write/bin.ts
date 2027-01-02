@@ -260,8 +260,10 @@ export function restored(
 ): WriteState {
   const { record, view, operation, request } = moved
   const now = row === null ? null : rowFrom(row, view)
-  // A list that was read since may have had what somebody else has written then.
-  const isOlder = (knownIn(state.rows, record, view)?.asked ?? 0) <= at.turn
+  // A list that was read since, of whichever table, may have had what somebody else has written then.
+  const isOlder = [...state.views.keys()].every(
+    (id) => (knownIn(state.rows, record, id)?.asked ?? 0) <= at.turn,
+  )
   const over = isOlder ? versionBefore(state, moved) : 0
   const isThere = operation === null && row !== null
   const isBack = operation !== null || isThere
