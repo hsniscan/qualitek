@@ -21,7 +21,7 @@ import { insertAll } from './world.ts'
 import type { TestRecord, World } from './world.ts'
 
 const NEW_TYPES = ['thing', 'box', 'part']
-const reads = Object.fromEntries([...TYPES, ...NEW_TYPES].map((type) => [type, ['read']]))
+const reads = Object.fromEntries([...TYPES, ...NEW_TYPES].map((type) => [type, ['read', 'export']]))
 const field = (type: string, name: string, set: object): { at: string[]; set: object } => ({
   at: ['record_types', type, 'fields', name],
   set,

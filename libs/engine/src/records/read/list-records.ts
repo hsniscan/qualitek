@@ -9,12 +9,18 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
-import type { RecordGrant } from '../../access/grant.ts'
+import type { RecordGrant, SeeAction } from '../../access/grant.ts'
 import { isShown } from '../../access/query.ts'
 import { binFilter, rowFilter } from '../../access/row-filter.ts'
 import { ALWAYS, both, column } from '../../access/sql-parts.ts'
 import type { Condition as SqlCondition, Fragment } from '../../access/sql-parts.ts'
-import { offeredFilter, offeredTable, UNFILTERED, UNSORTED } from '../../access/view-definition.ts'
+import {
+  mayAskView,
+  offeredFilter,
+  offeredTable,
+  UNFILTERED,
+  UNSORTED,
+} from '../../access/view-definition.ts'
 import type { Clock } from '../model/clock.ts'
 import type { Condition } from '../model/condition.ts'
 import { readFilter } from '../model/filter.ts'
@@ -92,6 +98,12 @@ export interface RecordCount {
   readonly count: number
 }
 
+/** The same with what is exported: the rows somebody may export, by what they may export of them. */
+interface SeeGrants<A extends SeeAction> {
+  readonly see: RecordGrant<A>
+  readonly bin?: RecordGrant<'delete'> | undefined
+}
+
 type RowCondition = (row: string) => SqlCondition
 
 interface Rows {
@@ -113,7 +125,7 @@ export const filterFields =
   }
 
 interface Asked {
-  readonly grant: RecordGrant<'read'>
+  readonly grant: RecordGrant<SeeAction>
   readonly asks: RowsRequest
 }
 
@@ -124,6 +136,9 @@ async function filterOf(
   fields: ListFields,
 ): Promise<{ readonly ok: true; readonly where: RowCondition } | ListRefused> {
   const { filter: raw, view, saved } = asks
+  // the menu asks it for whoever reads: a field that is closed counts as empty, and would give other rows in silence
+  if (view !== undefined && grant.action === 'export' && !mayAskView(reader.access, grant, view))
+    return { ok: false, code: 'unknown_field' }
   const ready =
     saved === undefined
       ? undefined
@@ -151,7 +166,7 @@ async function filterOf(
 
 interface Asker {
   readonly reader: RecordReader
-  readonly grant: RecordGrant<'read'>
+  readonly grant: RecordGrant<SeeAction>
   readonly fields: ListFields
 }
 
@@ -175,24 +190,24 @@ function whereOf(filter: Condition, asker: Asker, clock: Clock | null): RowCondi
 /** Whether the rows may be asked for as those of the view: it is a table of theirs, and the person has it. */
 const isTheirs = (
   { access }: RecordReader,
-  { type }: RecordGrant<'read'>,
+  { type }: RecordGrant<SeeAction>,
   view?: string,
 ): boolean => view === undefined || offeredTable(access, view)?.recordType === type
 
 /** The rows a request is about: those the person sees, that pass the filter and have the text in their number. */
-async function rowsOf(
+async function rowsOf<A extends SeeAction>(
   tx: ScopedDb,
   reader: RecordReader,
-  { read, bin }: ListGrants,
+  { see, bin }: SeeGrants<A>,
   request: RowsRequest,
   fields: ListFields,
 ): Promise<Rows | ListRefused> {
   const { models, at } = reader
-  const filter = await filterOf(tx, reader, { grant: read, asks: request }, fields)
+  const filter = await filterOf(tx, reader, { grant: see, asks: request }, fields)
   if (!filter.ok) return filter
-  const { covers } = bin === undefined ? rowFilter(read, at) : binFilter(bin, read, at)
-  const search = keySearch(models, read.type, request.search ?? '')
-  const hasHistory = models.types.get(read.type)?.keyHistory === true
+  const { covers } = bin === undefined ? rowFilter(see, at) : binFilter(bin, see, at)
+  const search = keySearch(models, see.type, request.search ?? '')
+  const hasHistory = models.types.get(see.type)?.keyHistory === true
   const found = (row: string): SqlCondition =>
     search === null ? ALWAYS : foundByKey(row, search, hasHistory, at)
   const asked = (): SqlCondition => both(filter.where('r'), found('r'))
@@ -220,6 +235,35 @@ function orderBy(
   return { ok: true, by: () => sql.join(all()) }
 }
 
+interface SortedRows extends Rows {
+  readonly by: () => Fragment
+}
+
+/** The rows of a list with their order, once every path in the request is one the person may ask for. */
+async function sortedRows<A extends SeeAction>(
+  tx: ScopedDb,
+  reader: RecordReader,
+  grants: SeeGrants<A>,
+  request: RowsRequest & Pick<ListRequest, 'columns' | 'sort'>,
+): Promise<SortedRows | ListRefused> {
+  const { see } = grants
+  if (!isTheirs(reader, see, request.view)) return { ok: false, code: 'not_found' }
+  if (!areShown(reader, see, request.columns)) return { ok: false, code: 'unknown_field' }
+  const fields = listFields(reader, see)
+  // before the rows, which have the values the order reads as well
+  const order = orderBy(request.sort, fields)
+  if (!order.ok) return order
+  const rows = await rowsOf(tx, reader, grants, request, fields)
+  return rows.ok ? { ...rows, by: order.by } : rows
+}
+
+/** Whether all of them may be columns of a list. */
+export const areShown = <A extends SeeAction>(
+  { access }: RecordReader,
+  grant: RecordGrant<A>,
+  columns: readonly string[],
+): boolean => columns.every((path) => path.length <= LIMITS.path && isShown(access, grant, path))
+
 /** A page of the records the person sees. */
 export async function listRecords(
   tx: ScopedDb,
@@ -227,22 +271,14 @@ export async function listRecords(
   grants: ListGrants,
   request: ListRequest,
 ): Promise<RecordPage | ListRefused> {
-  const { access } = reader
   const { read, bin } = grants
-  const { columns, sort, offset, limit } = request
-  if (!isTheirs(reader, read, request.view)) return { ok: false, code: 'not_found' }
-  const fits = (path: string): boolean => path.length <= LIMITS.path && isShown(access, read, path)
-  if (!columns.every(fits)) return { ok: false, code: 'unknown_field' }
-  const fields = listFields(reader, read)
-  // before the rows, which have the values the order reads as well
-  const order = orderBy(sort, fields)
-  if (!order.ok) return order
-  const rows = await rowsOf(tx, reader, grants, request, fields)
+  const { columns, offset, limit } = request
+  const rows = await sortedRows(tx, reader, { see: read, bin }, request)
   if (!rows.ok) return rows
   // one more than asked for: whether there are more is known without counting them
   const found = await sql<{ id: string }>`
     select r.id from ${rows.rows}
-     order by ${order.by()} limit ${limit + 1} offset ${offset}`.execute(tx)
+     order by ${rows.by()} limit ${limit + 1} offset ${offset}`.execute(tx)
   const ids = found.rows.slice(0, limit).map(({ id }) => id)
   const page = await readRecords(tx, reader, read, ids, columns, bin)
   const { search } = rows
@@ -265,9 +301,37 @@ export async function countRecords(
   request: RowsRequest,
 ): Promise<RecordCount | ListRefused> {
   if (!isTheirs(reader, grants.read, request.view)) return { ok: false, code: 'not_found' }
-  const rows = await rowsOf(tx, reader, grants, request, listFields(reader, grants.read))
-  if (!rows.ok) return rows
+  const { read: see, bin } = grants
+  const rows = await rowsOf(tx, reader, { see, bin }, request, listFields(reader, see))
+  return rows.ok ? { ok: true, count: await countOf(tx, rows) } : rows
+}
+
+async function countOf(tx: ScopedDb, { rows }: Rows): Promise<number> {
   const { rows: counted } = await sql<{ count: number }>`
-    select count(*)::int as count from ${rows.rows}`.execute(tx)
-  return { ok: true, count: counted[0]?.count ?? 0 }
+    select count(*)::int as count from ${rows}`.execute(tx)
+  return counted[0]?.count ?? 0
+}
+
+export type ListedIds =
+  | { readonly ok: true; readonly ids: readonly string[] }
+  | { readonly ok: false; readonly code: 'too_many'; readonly count: number }
+
+/**
+ * Every record of the list at once, in its order, as far as the person may export it: taken once, so that what is opened
+ * or deleted while their values are read moves no row (decision 0035 §1).
+ */
+export async function listIds(
+  tx: ScopedDb,
+  reader: RecordReader,
+  see: RecordGrant<'export'>,
+  request: RowsRequest & Pick<ListRequest, 'columns' | 'sort'>,
+  max: number,
+): Promise<ListedIds | ListRefused> {
+  const rows = await sortedRows(tx, reader, { see }, request)
+  if (!rows.ok) return rows
+  const found = await sql<{ id: string }>`
+    select r.id from ${rows.rows} order by ${rows.by()} limit ${max + 1}`.execute(tx)
+  if (found.rows.length > max)
+    return { ok: false, code: 'too_many', count: await countOf(tx, rows) }
+  return { ok: true, ids: found.rows.map(({ id }) => id) }
 }

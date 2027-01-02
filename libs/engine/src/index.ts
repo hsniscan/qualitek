@@ -72,7 +72,8 @@ export { optionCounts, ruleRows } from './records/read/option-counts.ts'
 export type { RuleRows } from './records/read/option-counts.ts'
 export { placeCounts, placesWritten } from './records/read/place-counts.ts'
 export type { SlotField } from './records/read/place-counts.ts'
-export { countRecords, listRecords } from './records/read/list-records.ts'
+export { countRecords, listIds, listRecords } from './records/read/list-records.ts'
+export type { ListedIds } from './records/read/list-records.ts'
 export type {
   ListedRecord,
   ListGrants,
@@ -120,6 +121,11 @@ export { creatingParty, findPartyMismatches, writePartyColumns } from './records
 export type { PartyMismatch } from './records/party-columns.ts'
 export * from './records/write/index.ts'
 export * from './records/import/contract.ts'
+export * from './records/export/contract.ts'
+export { exportRows } from './records/export/rows.ts'
+export type { ReadForExport } from './records/export/rows.ts'
+export { seenPaths } from './records/export/seen.ts'
+export type { SeenPaths } from './records/export/seen.ts'
 export { importRunsOf, openRun, operationOfRun, readRun, stopRun } from './records/import/run.ts'
 export type { RunOpened, RunStopped } from './records/import/run.ts'
 export { writeChunk } from './records/import/write.ts'

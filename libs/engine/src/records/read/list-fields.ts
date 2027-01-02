@@ -3,7 +3,7 @@
  * the rows with their values.
  */
 import { sql } from '@qualitek/db/query'
-import type { RecordGrant } from '../../access/grant.ts'
+import type { RecordGrant, SeeAction } from '../../access/grant.ts'
 import { valueQuery } from '../../access/linked-values.ts'
 import type { ValueQuery } from '../../access/linked-values.ts'
 import { peopleInSql } from '../../access/people-in-sql.ts'
@@ -78,8 +78,12 @@ function withValues(covered: Condition, values: readonly OwnValue[]): Fragment {
   return sql`(select r.id, r.key, r.key_match, ${sql.join(own)} from ${rows} offset 0) r`
 }
 
-export function listFields(reader: RecordReader, grant: RecordGrant<'read'>): ListFields {
+export function listFields<A extends SeeAction>(
+  reader: RecordReader,
+  grant: RecordGrant<A>,
+): ListFields {
   const { access, models, at } = reader
+  const asker = { ...reader, action: grant.action }
   const known = new Map<string, AskedField | null>()
   const values = new Map<string, OwnValue>()
   const find = (path: string, steps: readonly QueryStep[] | null): AskedField | null => {
@@ -90,7 +94,7 @@ export function listFields(reader: RecordReader, grant: RecordGrant<'read'>): Li
     // the last step of a path that ends at a link is the record it points to
     const on = steps.findLast((step) => step.path !== null)?.type ?? grant.type
     return {
-      ...{ path, steps, field, type, people: peopleInSql(reader, on, at) },
+      ...{ path, steps, field, type, people: peopleInSql(asker, on, at) },
       linked: linked || field.type === 'link',
     }
   }

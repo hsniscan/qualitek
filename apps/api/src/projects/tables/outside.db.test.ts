@@ -439,6 +439,7 @@ describe('somebody of another company', () => {
       readonly columns: readonly { readonly path: string }[]
       readonly filters: readonly string[]
       readonly lists: Readonly<Record<string, unknown>>
+      readonly exports: { readonly columns: readonly string[] }
     }
     const client = outside['client'] as Person
     const now = await heard(client)
@@ -454,6 +455,7 @@ describe('somebody of another company', () => {
       columns: is.columns.filter(({ path }) => path !== field),
       filters: is.filters.filter((path) => path !== field),
       lists,
+      exports: { columns: is.exports.columns.filter((path) => path !== field) },
     }).toEqual(was)
     expect(now[1]).toEqual(before.get('client')?.[1])
     expect(now[2]).toEqual(before.get('client')?.[2])

@@ -10,7 +10,7 @@ import type { CellWrite, Writer } from './cell-write.ts'
 import type { Label, TopName } from './column-names.ts'
 import { modelField } from './field-rules.ts'
 import { standingFills } from './fill-rights.ts'
-import type { RecordGrant } from './grant.ts'
+import type { RecordGrant, SeeAction } from './grant.ts'
 import { marksOf } from './marks.ts'
 import type { Marks } from './marks.ts'
 import { offeredView } from './menu.ts'
@@ -161,6 +161,11 @@ export interface ViewDefinition extends Marks {
   readonly create?: ViewCreate
   /** Null: this person uploads nothing here, or the view has no entry for it; so in an archived project. */
   readonly imports: ViewImports | null
+  /**
+   * What of `columns` goes into a file, in their order (decision 0035 §8); null: the view offers none, or this person may
+   * not export its rows or what it chooses them by.
+   */
+  readonly exports: { readonly columns: readonly string[] } | null
 }
 
 /**
@@ -169,7 +174,7 @@ export interface ViewDefinition extends Marks {
  * who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 33
+export const ANSWER_FORM = 34
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -192,9 +197,13 @@ export const UNFILTERED: readonly string[] = ['table']
 /** Who changed a record last may be a person of another side, which the row does not say (decision 0019 §1). */
 const CHANGED_BY = 'updated_by'
 
-interface Person {
+/** Whoever asks for records by one action. */
+interface Seer<A extends SeeAction> {
   readonly access: Access
-  readonly grant: RecordGrant<'read'>
+  readonly grant: RecordGrant<A>
+}
+
+interface Person extends Seer<'read'> {
   readonly runs: Runs
   /** The rule tables every rule of which runs. */
   readonly applied: ReadonlySet<string>
@@ -212,18 +221,24 @@ interface Person {
 const NONE: ReadonlySet<string> = new Set()
 
 /** Whether a value can come through on at least one row; what is given to nobody never does. */
-const isColumnShown = ({ access, grant }: Person, { steps, neverGiven }: TableColumn): boolean =>
-  !neverGiven && showsSteps(access, grant, steps)
+const isColumnShown = (
+  { access, grant }: Seer<SeeAction>,
+  { steps, neverGiven }: TableColumn,
+): boolean => !neverGiven && showsSteps(access, grant, steps)
 
 /** The permits for the step of a path: of the records of the table, then of those they are linked to. */
-const permitsAt = ({ access, grant }: Person, type: string, step: number): readonly Permit[] =>
-  step === 0 ? grant.permits : (access.reference(type)?.permits ?? [])
+const permitsAt = (
+  { access, grant }: Seer<SeeAction>,
+  type: string,
+  step: number,
+): readonly Permit[] =>
+  step === 0 ? grant.permits : (access.reference(type, grant.action)?.permits ?? [])
 
-const canAsk = ({ access, grant }: Person, path: string): boolean =>
+const canAsk = ({ access, grant }: Seer<SeeAction>, path: string): boolean =>
   queryPath(access, grant, path) !== null
 
 /** On top of `canAsk`, also for a path that ends at a linked record: its row does not say it either. */
-function canFilter(person: Person, path: string): boolean {
+function canFilter(person: Seer<SeeAction>, path: string): boolean {
   if (!canAsk(person, path)) return false
   const steps = person.access.compiled.steps(person.grant.type, path) ?? []
   const last = steps.at(-1)
@@ -353,7 +368,10 @@ function waitsOf(
 }
 
 /** A ready filter that asks for what is closed to the person is not named: it would say that the field is there. */
-const isOffered = (person: Person, { paths, needs }: SavedFilter): boolean =>
+const isOffered = (
+  person: Seer<SeeAction> & { readonly runs: Runs },
+  { paths, needs }: SavedFilter,
+): boolean =>
   firstMissing(needs, person.runs) === null && paths.every((path) => canFilter(person, path))
 
 /**
@@ -397,7 +415,8 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const isShown = (column: TableColumn): boolean => isColumnShown(person, column)
   const newRow = person.writer && newRowOf(person.access, person.writer, table, isShown)
   const needed = newRow?.needed ?? []
-  const columns = shownColumns(person, withNeeded(table.columns.filter(isShown), needed))
+  const shown = withNeeded(table.columns.filter(isShown), needed)
+  const columns = shownColumns(person, shown)
   const isColumn = ({ path }: TableColumn): boolean => needed.some((one) => one.path === path)
   const others = shownColumns(
     person,
@@ -459,6 +478,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     ...(person.designs === true ? { design: true } : {}),
     ...(newRow === null ? {} : { create: { label: table.recordLabel, ...newRow.create } }),
     ...marksOf(person.access, person.grant, person.doubts),
+    exports: exportsOf(person, table, shown),
     imports: uploads && {
       entries: uploads.entries.map((entry) => {
         const then = seconds.get(entry.id)?.told
@@ -467,6 +487,28 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
       ...{ rights: uploads.rights, others: besides },
     },
   }
+}
+
+/** Whether every field the table chooses its own rows by is one the person may ask for by this action. */
+function mayAskRows(seer: Seer<SeeAction>, { asks }: CompiledTable): boolean {
+  return asks !== null && asks.every((path) => canFilter(seer, path))
+}
+
+/** The same of a table by its id; of one the person does not have: no. */
+export function mayAskView(access: Access, grant: RecordGrant<SeeAction>, viewId: string): boolean {
+  const table = offeredTable(access, viewId)
+  return table !== null && mayAskRows({ access, grant }, table)
+}
+
+function exportsOf(
+  { access }: Person,
+  table: CompiledTable,
+  shown: readonly TableColumn[],
+): ViewDefinition['exports'] {
+  const grant = access.record(table.recordType, 'export')
+  if (grant === null || !table.exportsSheet || !mayAskRows({ access, grant }, table)) return null
+  const own = shown.filter((column) => isColumnShown({ access, grant }, column))
+  return { columns: own.map(({ path }) => path) }
 }
 
 /** Null: the person has no such table, whether there is none or it is not offered. */
@@ -481,14 +523,14 @@ export function offeredTable(access: Access, viewId: string): CompiledTable | nu
  */
 export function offeredFilter(
   access: Access,
-  grant: RecordGrant<'read'>,
+  grant: RecordGrant<SeeAction>,
   asked: { readonly view: string; readonly saved: string },
   runs: Runs = RUNS,
 ): Condition | null {
   const table = offeredTable(access, asked.view)
   const found = table?.saved.find(({ id }) => id === asked.saved)
   if (table?.recordType !== grant.type || found === undefined) return null
-  return isOffered({ access, grant, runs, applied: NONE, writer: null }, found) ? found.where : null
+  return isOffered({ access, grant, runs }, found) ? found.where : null
 }
 
 /**

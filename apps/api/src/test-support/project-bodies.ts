@@ -59,6 +59,12 @@ export const PROJECT_BODIES: Readonly<Record<string, object>> = {
 export const ASKING_BODIES: Readonly<Record<string, object>> = {
   '/records/:type/query': {},
   '/records/:type/count': {},
+  '/records/:type/export': {},
+  '/records/:type/export/rows': {
+    ids: ['9d2b6c1e-52f4-4a51-8a0c-6f7e1d2c3b4a'],
+    columns: ['weld_no'],
+  },
+  '/records/:type/export/open': { fileMark: 'x', marks: ['x'] },
   '/records/:type/options': { field: 'company', for: 'filter' },
   '/record-search': { text: 'ISO-1' },
   '/records/:type/import/compare': {

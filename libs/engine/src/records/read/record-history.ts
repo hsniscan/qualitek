@@ -258,7 +258,7 @@ async function peopleOf(
   const asked = once(ids).map((userId): PersonAsked => ({
     ...{ userId, did: 'is named', recordId, type, openedFor: null },
   }))
-  const told = await tellPeople(tx, reader, asked, reader.at)
+  const told = await tellPeople(tx, { ...reader, action: 'read' }, asked, reader.at)
   return new Map(asked.map((one) => [one.userId, Told.valueOf(told.get(one))]))
 }
 

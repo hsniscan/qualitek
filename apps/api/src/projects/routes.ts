@@ -14,6 +14,7 @@ import type { Logger } from '../logger.ts'
 import type { PackagesDeps } from '../packages/setup.ts'
 import { fillCountRoute } from '../records/fill-routes.ts'
 import { importRoutes } from '../imports/routes.ts'
+import { exportMarks } from '../records/export-marks.ts'
 import { recordRoutes } from '../records/routes.ts'
 import { BATCH_SLOTS, recordWriteRoutes } from '../records/write-routes.ts'
 import type { PeopleStore } from '../people/people-store.ts'
@@ -61,6 +62,8 @@ export interface ProjectsDeps {
 }
 
 interface RouteContext {
+  /** APP_SECRET: the keys of the marks of an exported file are worked out from it. */
+  readonly secret: string
   readonly sessions: AuthStore
   readonly appOrigin: string
   readonly packages: PackagesDeps
@@ -244,7 +247,7 @@ export function projectRoutes(
   installRoutes(app, scoped, { store, packages: context.packages, logger })
   projectPeopleRoutes(app, scoped, { appOrigin: context.appOrigin, logger })
   viewRoutes(app, scoped)
-  recordRoutes(app, scoped, { logger })
+  recordRoutes(app, scoped, { logger, marks: exportMarks(context.secret) })
   fillCountRoute(app, scoped)
   recordWriteRoutes(app, scoped, { logger, allBatches })
   importRoutes(app, scoped, { logger, allBatches })

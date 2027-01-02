@@ -12,6 +12,7 @@
  * (columns.ts; two minutes). With `--card` it only reads cards: what they are made of, the record and what points to it,
  * a line with 5,000 welds among them, and the card of a weld of 110 fields that was arranged for everybody (card.ts; a
  * minute). With `--texts` it only links a text on many welds, part by part, and undoes that (texts.ts; two minutes). With
+ * `--export` it only reads what a file of 30,000 welds is made of (export.ts). With
  * `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
  * world.ts. As the application role with row level security on; one connection; the data in memory; `jit` off, as in
  * every scope; timed at the client, the median of seven runs. Prints a table and ends with 1 when a line is over its
@@ -25,6 +26,7 @@ import { readRecord, readRecords } from '../../libs/engine/src/index.ts'
 import type { Access, ReadFields } from '../../libs/engine/src/index.ts'
 import { cardLines } from './card.ts'
 import { columnsOverHttp } from './columns.ts'
+import { exportLines } from './export.ts'
 import { fillLines } from './fills.ts'
 import { changeOften, historyLines } from './history.ts'
 import { historyOverHttp, httpLines } from './http.ts'
@@ -47,7 +49,8 @@ const ONLY_COLUMNS = process.argv.includes('--columns')
 const ONLY_CARD = process.argv.includes('--card')
 const ONLY_TEXTS = process.argv.includes('--texts')
 /** With data that the others are not measured on. */
-const IS_APART = ONLY_NEAR || ONLY_FILLS || ONLY_COLUMNS || ONLY_CARD || ONLY_TEXTS
+const ONLY_EXPORT = process.argv.includes('--export')
+const IS_APART = ONLY_EXPORT || ONLY_NEAR || ONLY_FILLS || ONLY_COLUMNS || ONLY_CARD || ONLY_TEXTS
 /** Milliseconds: a single record; what the links and the people add to the page of a list. */
 const LIMIT = { single: 300, people: 100, page: 750 }
 
@@ -152,6 +155,9 @@ try {
   if (ONLY_FILLS)
     for (const { name, limit, work } of await withClient(db.owner, (client) => fillLines(client, at)))
       results.push({ name: `Kurallar. ${name}`, limit, ...(await measure(work)) })
+  if (ONLY_EXPORT)
+    for (const { name, limit, work } of await exportLines(inScope, reader))
+      results.push({ name: `Excel'e aktarma. ${name}`, limit, ...(await measure(work)) })
   if (ONLY_CARD)
     for (const { name, limit, runs, work } of await withClient(db.owner, (client) => cardLines(client, at, reader)))
       results.push({ name: `Kart. ${name}`, limit, ...(await measure(work, runs)) })

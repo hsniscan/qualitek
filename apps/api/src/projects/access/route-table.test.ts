@@ -151,6 +151,9 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /fills/:table/apply': writeRecords('records', FILLS),
   'POST /records/:type/query': read('record read'),
   'POST /records/:type/count': read('record read'),
+  'POST /records/:type/export': read('record export'),
+  'POST /records/:type/export/rows': read('record export'),
+  'POST /records/:type/export/open': read('record read'),
   'POST /records/:type/options': read('record read'),
   'POST /records/:type/import/compare': read('record read'),
   'POST /records/:type/import/opens': read('record read'),
@@ -391,6 +394,7 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
   roles: ['manager of the roles', 'owner without a role'],
   view: ['narrow member', 'manager', 'manager of the roles', 'owner without a role'],
   'record read': ['narrow member', 'manager', 'manager of the roles', 'owner without a role'],
+  'record export': ['owner without a role'],
   'record create': ['narrow member', 'manager', 'manager of the roles'],
   'record update': ['narrow member', 'manager', 'manager of the roles'],
   'record delete': ['manager', 'manager of the roles'],
@@ -407,6 +411,7 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
 const SEARCH = 'POST /record-search'
 /** They read, and are refused without the right to import: whoever may write here has it. */
 const FOR_IMPORT = [
+  'POST /records/:type/export/open',
   'POST /records/:type/import/compare',
   'POST /records/:type/import/opens',
   'GET /records/:type/import/mappings',
@@ -577,6 +582,12 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
   'POST /fills/:table/apply': [{ ...OPENING, seen: 'a'.repeat(64) }, 'r.type = any'],
   'POST /records/:type/query': [{}, 'from record r'],
   'POST /records/:type/count': [{}, 'from record r'],
+  'POST /records/:type/export': [{}, 'from record r'],
+  'POST /records/:type/export/rows': [
+    { ids: ['9d2b6c1e-52f4-4a51-8a0c-6f7e1d2c3b4a'], columns: [] },
+    'from record r',
+  ],
+  'POST /records/:type/export/open': [{ fileMark: '', marks: [''] }, null],
   'POST /records/:type/options': [{ field: 'sample_owner', for: 'filter' }, 'from party p'],
   'POST /records/:type/import/compare': [
     {
@@ -690,8 +701,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers seventy-two routes and five people', () => {
-    expect(cases).toHaveLength(360)
+  it('covers seventy-five routes and five people', () => {
+    expect(cases).toHaveLength(375)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

@@ -7,6 +7,8 @@ import {
   compileRecords,
   countRecords,
   effectiveAccess,
+  exportRows,
+  listIds,
   listRecords,
   viewDefinition,
 } from '../../src/index.ts'
@@ -65,6 +67,11 @@ const DEFINITION = change(
   {
     at: ['roles', 'blind'],
     set: role({ records: { thing: ['read'] }, hidden_fields: { thing: ['secret'] } }),
+  },
+  { at: ['roles', 'reads_things'], set: role({ records: { thing: ['read'] } }) },
+  {
+    at: ['roles', 'blind_export'],
+    set: role({ records: { thing: ['read', 'export'] }, hidden_fields: { thing: ['secret'] } }),
   },
 )
 const compiled = compileAccess(DEFINITION)
@@ -234,4 +241,58 @@ it('only the views with a filter have a condition, and it is not changed by anyb
     ...['with_ready', 'within_today'],
   ])
   expect(Object.isFrozen(models.views.get('heavy'))).toBe(true)
+})
+
+describe('the rows of a file', () => {
+  const columns = ['weight']
+  /** One role reads everything, another exports all but the secret. */
+  const both = effectiveAccess(compiled, person(['reads_things', 'blind_export']))
+  const ids = async (asked: object, max = 100): Promise<unknown> => {
+    const grant = both.record('thing', 'export')
+    if (grant === null) throw new Error('no grant')
+    const reader = { access: both, models, userId: me, at: world }
+    const request = { columns, sort: [], ...asked }
+    const found = await db.inScope(world, (tx) => listIds(tx, reader, grant, request, max))
+    return found.ok ? found.ids.length : found
+  }
+
+  it('are chosen by nothing that is not exported, whatever another role reads', async () => {
+    const closed = { ok: false, code: 'unknown_field' }
+    const read = both.record('thing', 'read')
+    const all = await ids({})
+    expect(all).toBeGreaterThan(1)
+    for (const asked of [
+      { view: 'secrets' },
+      { filter: { field: 'secret', is: null } },
+      { sort: [{ field: 'secret' }] },
+      { columns: ['secret'] },
+    ]) {
+      expect(await ids(asked), JSON.stringify(asked)).toEqual(closed)
+      if (read === null) throw new Error('no grant')
+      const reader = { access: both, models, userId: me, at: world }
+      const request = { columns, sort: [], offset: 0, limit: 100, ...asked }
+      const page = await db.inScope(world, (tx) => listRecords(tx, reader, { read }, request))
+      expect(page.ok, JSON.stringify(asked)).toBe(true)
+    }
+    expect(await ids({ view: 'with_ready', saved: 'secret_ones' })).toEqual({
+      ...{ ok: false, code: 'unknown_filter' },
+    })
+  })
+
+  it('are said to be too many, with their number, and none is given', async () => {
+    const all = await ids({})
+    expect(await ids({}, all as number)).toBe(all)
+    expect(await ids({}, 1)).toEqual({ ok: false, code: 'too_many', count: all })
+  })
+
+  it('have the number of the last change of the moment their values are from', async () => {
+    const grant = both.record('thing', 'export')
+    if (grant === null) throw new Error('no grant')
+    const made = thing('SEQ', { weight: 1 })
+    await db.add(world, [made])
+    const reader = { access: both, models, userId: me, at: world }
+    const asked = { ids: [made.id, randomUUID()], columns }
+    const read = await db.inScope(world, (tx) => exportRows(tx, reader, grant, asked))
+    expect(read).toMatchObject({ ok: true, rows: [{ row: { values: { weight: 1 } }, seq: 0n }] })
+  })
 })

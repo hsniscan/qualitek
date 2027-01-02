@@ -27,6 +27,8 @@ import {
   type OptionsInput,
 } from './input.ts'
 import { bindCheckRoute } from './bind-routes.ts'
+import type { ExportMarks } from './export-marks.ts'
+import { exportRoutes } from './export-routes.ts'
 import { proposalRoutes } from './proposal-routes.ts'
 import { cardRoutes } from './card-routes.ts'
 import { replyRefused } from './outcomes.ts'
@@ -108,12 +110,13 @@ function historyParams(raw: RawParams): Validated<OneRecord & OldestFirst> {
 
 export interface RecordsDeps {
   readonly logger: Logger
+  readonly marks: ExportMarks
 }
 
 export function recordRoutes(
   app: Hono<AuthEnv>,
   scoped: ProjectRouteDeps,
-  { logger }: RecordsDeps,
+  { logger, marks }: RecordsDeps,
 ): void {
   const refused = (projectId: string, refusal: ListRefused): ProjectReply => {
     // nothing the person can put right: the project has a zone this server or its database does not know
@@ -126,6 +129,7 @@ export function recordRoutes(
   textRoutes(app, deps, reads)
   bindCheckRoute(app, deps, reads)
   proposalRoutes(app, deps, reads)
+  exportRoutes(app, deps, { reads, marks, refused })
   projectRoute<RecordFunctions, undefined, undefined, OneRecord, 'read'>(app, deps, {
     method: 'get',
     path: '/records/:type/:id',

@@ -210,6 +210,9 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/records/:type/import/mappings/:mappingId': ({ runId }) =>
     `/records/weld/import/mappings/${runId}`,
   '/records/:type/count': () => '/records/weld/count',
+  '/records/:type/export': () => '/records/weld/export',
+  '/records/:type/export/rows': () => '/records/weld/export/rows',
+  '/records/:type/export/open': () => '/records/weld/export/open',
   '/records/:type/options': () => '/records/weld/options',
   '/records/:type/create': () => '/records/weld/create',
   '/records/:type/batch': () => '/records/weld/batch',

@@ -3,8 +3,8 @@
  * more: no name, and no id that would be the same in the next answer. The company is that of the day the work was done:
  * who came to us from a competitor did the old work for the competitor.
  */
-import type { RecordGrant } from './grant.ts'
-import { readGrants } from './read-grants.ts'
+import type { RecordGrant, SeeAction } from './grant.ts'
+import { seeGrants } from './read-grants.ts'
 import type { Access } from './types.ts'
 
 /**
@@ -47,6 +47,8 @@ export interface Asker {
   readonly userId: string
   /** Whether the person sees the list of the people of the project, where all of them are named. */
   readonly seesPeople: boolean
+  /** What is exported tells of nobody whom only another right of the person names (decision 0035 §2). */
+  readonly action?: SeeAction
 }
 
 /** Whoever sees every record of each type they read has colleagues in every company. */
@@ -65,8 +67,8 @@ export interface Circle {
 }
 
 /** Whom the person is told of. Also asked by the filters (people-in-sql.ts): a list must not say more than its cells. */
-export function circleOf({ access, seesPeople }: Omit<Asker, 'userId'>): Circle {
-  const grants = readGrants(access)
+export function circleOf({ access, seesPeople, action = 'read' }: Omit<Asker, 'userId'>): Circle {
+  const grants = seeGrants(access, action)
   return { everybody: seesPeople || seesAll(grants), partyId: companyOf(grants) }
 }
 
@@ -74,8 +76,8 @@ export function circleOf({ access, seesPeople }: Omit<Asker, 'userId'>): Circle 
  * For what may be about records of several types, such as an operation. Anybody but the two above is told of themselves
  * and of who worked for their own company; of work for no company they are told that it was somebody else.
  */
-export function actorFor({ access, userId, seesPeople }: Asker): (done: Done) => Actor {
-  const { everybody, partyId } = circleOf({ access, seesPeople })
+export function actorFor({ userId, ...asker }: Asker): (done: Done) => Actor {
+  const { everybody, partyId } = circleOf(asker)
   return (done) => {
     const own = done.userId === userId || (partyId !== null && done.partyId === partyId)
     return everybody || own ? new NameablePerson(done.userId) : OTHER
