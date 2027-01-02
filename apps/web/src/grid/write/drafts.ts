@@ -197,6 +197,51 @@ export function readied(queue: Queue, standing: string | null): Queue {
 const troubleAfter = ({ trouble }: Pending, { key, shares }: CellSpot): Trouble | null =>
   trouble?.code === 'key_taken' && key !== true && shares !== true ? trouble : null
 
+/**
+ * What came along with a record is back, for the person has chosen that one again in a window (decision 251). Nobody has
+ * seen it in the row since it went: the row waits until they have been there.
+ */
+const BACK = 'came_back'
+export const withBack = (queue: Queue, record: string, spot: CellSpot, value: string): Queue => {
+  const one = draftIn(queue, record)
+  const key = spotKey(spot)
+  if (
+    one === undefined ||
+    plainOf(one.cells.find((cell) => isAt(cell, key))?.value) !== plainOf(value)
+  )
+    return queue
+  const waiting = beside(queue, one).filter(isCarriedOnly)
+  const fields = [
+    ...one.cells.filter((cell) => !isOwn(cell) && plainOf(cell.value) !== ''),
+    ...waiting.flatMap(({ cells }) => cells),
+  ]
+    .filter(({ on }) => on === key)
+    .map(({ spot: { field, item } }) => ({
+      ...{ path: field, code: BACK },
+      ...(item === undefined ? {} : { item }),
+    }))
+  if (fields.length === 0 || one.trouble !== null) return queue
+  return queue.map((other) => (other === one ? { ...one, trouble: { code: BACK, fields } } : other))
+}
+/** They have been in the row, and have left it as it is. */
+export const seenThere = (queue: Queue, record: string | null): Queue =>
+  queue.map((one) =>
+    one.record === record && isOpenDraft(one) && one.trouble?.code === BACK
+      ? { ...one, trouble: null }
+      : one,
+  )
+/** What they type over one that is back is theirs; all of them go with another record. */
+function backAfter(
+  trouble: Trouble,
+  { spot, isCarried }: PendingCell,
+  isOther: boolean,
+): Trouble | null {
+  const fields = (trouble.fields ?? []).filter(
+    ({ path, item }) => isCarried === true || path !== spot.field || item !== spot.item,
+  )
+  return isOther || fields.length === 0 ? null : { ...trouble, fields }
+}
+
 const nearAfter = (one: Pending, spot: CellSpot, plain: string): Pending =>
   one.near.some((near) => isAt(near, spotKey(spot)))
     ? {
@@ -216,9 +261,15 @@ export function intoDraft(queue: Queue, one: Draft, cell: PendingCell): Queue {
   const isOther = cell.isCarried !== true && plainOf(before?.value) !== plain
   const goes = ({ isCarried, on }: PendingCell): boolean =>
     isOther && isCarried === true && on === key
+  const isWith = one.trouble?.fields?.some(({ path, item }) =>
+    one.cells.some(({ spot, on }) => on === key && spot.field === path && spot.item === item),
+  )
   const next: Draft = {
     ...one,
-    trouble: troubleAfter(one, cell.spot),
+    trouble:
+      one.trouble?.code === BACK
+        ? backAfter(one.trouble, cell, isOther && isWith === true)
+        : troubleAfter(one, cell.spot),
     cells: [
       ...one.cells.filter((other) => other !== before && !goes(other)),
       { ...cell, bases: [''] },

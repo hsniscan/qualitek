@@ -89,12 +89,13 @@ const unread = ({ spot, text, look, shown, on }: NewCell): NewCell => ({
 })
 
 /**
- * What is wrong with the cell itself; not that the number of its row is taken, nor what is only a question: that
+ * What is wrong with the cell itself; not that the number of its row is taken or that it has come back there, nor what is only a question: that
  * somebody else has changed that row says nothing of this one.
  */
 function wrongIn({ state, trouble }: DrawnCell): Trouble | null {
   if ((state !== 'refused' && state !== 'asked') || trouble === null) return null
-  return trouble.code === 'key_taken' || trouble.asks !== undefined ? null : { code: trouble.code }
+  const isOfThatRow = trouble.code === 'key_taken' || trouble.code === 'came_back'
+  return isOfThatRow || trouble.asks !== undefined ? null : { code: trouble.code }
 }
 
 /** What a record of the rows under the table was given, where it still links the same one. */

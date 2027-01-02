@@ -47,6 +47,7 @@ import {
   leftFor,
   ofPage,
   readied,
+  seenThere,
   toBeSent,
   withoutUnbegun,
 } from './drafts.ts'
@@ -1075,19 +1076,21 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       typedWhole(next, openingOf(next, record))
     }),
     begin: untilEnd(({ view, record }, { cells, waits, info }) => {
+      const before = seenThere(state.queue, state.standing)
       state = { ...withView(view), standing: record }
       const own = waits.map((one) => ({ ...one, id: newId() }))
       const row = { cells, waits: own, info }
       // They are in this one from now on: the one before may be opened.
-      typed(leftFor(begun(state.queue, { record, view: view.id }, row, fresh()), record))
+      typed(leftFor(begun(before, { record, view: view.id }, row, fresh()), record))
     }),
     stand: untilEnd((record) => {
       if (state.standing === record) return
+      const before = seenThere(state.queue, state.standing)
       state = { ...state, standing: record }
-      typed(leftFor(state.queue, record))
+      typed(leftFor(before, record))
     }),
     fillOnPage: untilEnd((record) => {
-      typed(ofPage(state.queue, record))
+      typed(ofPage(seenThere(state.queue, record), record))
     }),
     accept: untilEnd((record) => {
       const next = accepted(state.queue, record, clock.now())

@@ -1,6 +1,6 @@
 import type { Label } from '../types.ts'
 import { plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
-import { isBegun, isCarriedOnly, isDraft } from './drafts.ts'
+import { isBegun, isCarriedOnly, isDraft, withBack } from './drafts.ts'
 import { namesAnew } from './found-beside.ts'
 import { knownIn } from './known-rows.ts'
 import { groundsOf, idIn, isSameBeside, MISSING, type Beside } from './lookup.ts'
@@ -131,13 +131,21 @@ export function soughtAgain(state: WriteState, asked: Seeking, now: number): Sou
     return stands !== null && isSameBeside(stands, beside)
   }
   const going = waits.filter(isStill)
+  const marked = going.reduce<Queue>(
+    (all, { record }) =>
+      // Whoever is in the row sees it there, and the row goes once they leave it.
+      chosen === undefined || record === state.standing
+        ? all
+        : withBack(all, record, spot, chosen.id),
+    state.queue,
+  )
   const queue = going.reduce<Queue>((all, one) => {
     const meant = chosen === undefined ? one : withChosen(one, chosen)
     const next = all.map((other) => (other === one ? meant : other))
     if (one.phase === 'listed') return retried(next, one.id, now, null)
     const again: Pending = { ...meant, at: now, isSoughtAgain: true }
     return next.map((other) => (other === meant ? again : other))
-  }, state.queue)
+  }, marked)
   return {
     queue,
     ids: going.map(({ id }) => id),
