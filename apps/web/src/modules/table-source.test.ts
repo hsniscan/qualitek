@@ -46,6 +46,7 @@ function world(view: object = {}): World {
     })
   const records = {
     ...{ records: ask('list'), options: ask('options'), writes: () => writes },
+    proposals: { count: ask('proposals') },
     texts: (_project: string, _type: string, signal?: AbortSignal) => {
       signals.push(signal)
       return ask('texts')()
@@ -85,6 +86,41 @@ async function opened({ answer }: World, reader: TableReader): Promise<void> {
 }
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('how much waits for a yes', () => {
+  it('is asked after the table itself, and takes turns with what an upload has left', async () => {
+    const here = world()
+    const { reader, running, answer } = here
+    const counts = { toDecide: { values: 2, records: 1 } }
+    const found = reader.proposals(new AbortController().signal)
+    void reader.leftovers(turn())
+    await settle()
+    expect(running).toEqual([])
+    await opened(here, reader)
+    expect(running).toEqual(['proposals'])
+    // A place is left for the rows of another filter.
+    void reader.source(NO_QUERY).rows(PAGE)
+    await settle()
+    expect(running).toEqual(['proposals', 'list'])
+    await answer('proposals', counts)
+    expect(await found).toMatchObject(counts)
+    await answer('list', ROWS)
+    expect(running).toEqual(['texts'])
+  })
+
+  it('is not asked for who changes nothing here, nor once nobody waits for it', async () => {
+    const here = world({ columns: [{ path: 'note' }] })
+    await opened(here, here.reader)
+    expect(await here.reader.proposals(new AbortController().signal)).toBeNull()
+    const gone = world()
+    const end = new AbortController()
+    const found = gone.reader.proposals(end.signal)
+    end.abort()
+    await opened(gone, gone.reader)
+    expect(await found).toBeNull()
+    expect([here.asked, gone.asked]).toEqual([['list'], ['list']])
+  })
 })
 
 describe('what an upload has left', () => {

@@ -180,7 +180,7 @@ interface LineProps {
 function Line(props: LineProps & RestoringProps): ReactElement {
   const { line, context, isOpening } = props
   const { locale } = context
-  const { field, byEngine } = line
+  const { field, byEngine, askedBy } = line
   return (
     <li className="history-line">
       <span className="history-field">{fieldText(field, locale)}</span>
@@ -193,6 +193,14 @@ function Line(props: LineProps & RestoringProps): ReactElement {
               <span className="history-by">{historyText(locale, 'by_itself')}</span>
             </>
           ) : null}
+          {askedBy === undefined ? null : (
+            <>
+              {' '}
+              <span className="history-by">
+                {historyText(locale, 'asked_by', { name: whoText(askedBy, locale) })}
+              </span>
+            </>
+          )}
         </span>
         <WriteOld {...props} />
       </div>

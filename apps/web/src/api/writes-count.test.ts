@@ -10,7 +10,8 @@ it('counts what may have written, when it goes and when it has ended, and no que
   const send = (method: 'GET' | 'POST', path: string): Promise<unknown> =>
     api.request(method, path, undefined as never)
   await send('GET', '/records/lift/texts')
-  for (const asked of ['query', 'count', 'options']) await send('POST', `/records/lift/${asked}`)
+  for (const asked of ['query', 'count', 'options', 'proposals/list'])
+    await send('POST', `/records/lift/${asked}`)
   expect(writes()).toBe(0)
   const sent = send('POST', '/records/lift/batch')
   expect(writes()).toBe(1)

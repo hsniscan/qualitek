@@ -21,6 +21,7 @@ import { useDesignPanel, type TableDesigner } from './use-design-panel.tsx'
 import { useAddRecord, type AddRecord, type OpenedRecord } from './use-add-record.tsx'
 import { useImport, type ImportOffer } from './use-import.tsx'
 import { useOpenTarget, type OpenTarget } from './use-open-target.tsx'
+import { useProposals, type ProposalsOffer } from './use-proposals.tsx'
 import { useRecordChange, type RecordChange } from './use-record-change.tsx'
 import { useTableCard } from './use-table-card.tsx'
 import type { TableClients } from './use-table.ts'
@@ -68,6 +69,8 @@ export interface WindowsOfTable {
   readonly onLeftOpen: (isOpen: boolean) => void
   /** Linking a text of that list on all its records; its window stands in the place of the list. */
   readonly binding: BindOffer
+  /** Values that wait for a yes. */
+  readonly proposals: ProposalsOffer
   readonly openTarget: OpenTarget['open']
   /** Changing the table itself, for everybody in the project. */
   readonly design: Omit<TableDesigner, 'window'>
@@ -158,8 +161,13 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
     ...{ context, records, lane: desk.asking, projectId, person, view, writes },
     ...{ isNear: isLeftOpen, onWritten: onOutdated, onRenew, onOtherPerson, onSignInAgain },
   })
+  const proposals = useProposals({
+    ...{ context, records, lane: desk.asking, projectId, person, timeZone, view, writes },
+    ...{ onWritten: onOutdated, onRenew, onOtherPerson, onSignInAgain },
+  })
   const isAnyOpen =
     (importing.window ??
+      proposals.window ??
       binding.window ??
       adding.window ??
       target.window ??
@@ -187,6 +195,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
           isLeftOpen: isLeftOpen && binding.window === null,
           onLeftOpen,
           binding: binding.offer,
+          proposals: proposals.offer,
         },
       })}
       {card.panel}
@@ -194,6 +203,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
         <>
           {importing.window}
           {binding.window}
+          {proposals.window}
           {adding.window}
           {target.window}
           {change.window}

@@ -70,6 +70,7 @@ type Whole =
   | 'not_changed'
   | OfApproval
   | 'bound'
+  | 'accepted'
   | 'box_open'
   | 'none'
   | OfRules
@@ -257,6 +258,7 @@ export function noticeText(
       case 'doubt_gone':
         return placedAt(say(code), [])
       case 'bound':
+      case 'accepted':
       case 'box_open':
         return say(code)
       case 'none':

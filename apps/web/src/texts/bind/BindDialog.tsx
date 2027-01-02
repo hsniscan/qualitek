@@ -25,7 +25,7 @@ import { askPatiently } from '../../modules/patience.ts'
 import type { Lane } from '../../modules/request-lane.ts'
 import { useLatest } from '../../modules/window-lock.ts'
 import '../../styles/import.css'
-import { createHold, type Held, type Hold } from '../../ui/hold.ts'
+import { useHoldFor } from '../../ui/hold.ts'
 import { labelText } from '../../ui/show.ts'
 import { createBindRun, PART, SILENT, type BindRun, type BindState } from './bind-run.ts'
 import { BindChoice } from './BindChoice.tsx'
@@ -65,22 +65,6 @@ type Asked =
   | { readonly is: 'read'; readonly found: BindCheck }
 
 const NO_RUN = (): (() => void) => () => undefined
-
-/** Buttons that say something else from now on: held for as long as nobody can have read them (ui/hold.ts). */
-function useHoldFor(key: string): Held {
-  const [free, setFree] = useState<string | null>(null)
-  const hold = useRef<Hold | null>(null)
-  useLayoutEffect(() => {
-    const own = createHold(() => {
-      setFree(key)
-    })
-    own.begin()
-    hold.current = own
-    return own.stop
-  }, [key])
-  const take = useCallback(() => hold.current?.take() === true, [])
-  return { isHeld: free !== key, take }
-}
 
 const WHY: Readonly<Partial<Record<ErrorCode, BindMessageKey>>> = {
   not_resumable: 'why_undone',

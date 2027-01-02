@@ -38,6 +38,15 @@ describe('a line', () => {
     ])
   })
 
+  it('says who had asked for a value that somebody else said yes to', () => {
+    const ada = { id: uuid(9), name: 'Ada Örnek' }
+    const [line] = linesOf([change('day', 'A', 'B', { askedBy: ada })], [field('day', 'Gün')])
+    expect(line).toMatchObject({ old: 'A', now: 'B', askedBy: ada })
+    expect(linesOf([change('day', 'A', 'B')], [field('day', 'Gün')])[0]).not.toHaveProperty(
+      'askedBy',
+    )
+  })
+
   const owner = field('owner', 'Sahibi', { type: 'link' })
 
   it('of a link is one, though one ended and another came', () => {
