@@ -1,0 +1,164 @@
+# Karar 0035: Excel'e aktarma ve aktarılan dosyanın geri yüklenmesi (6-6)
+
+Durum: **tasarım denetlendi, iki turda 15 ciddi bulgu işlendi; ekran taslağı onaylandı** (2 Ocak 2027, 246 ile 250. kararlar). Dayandığı yerler: `docs/05` İş 8'in "(6-6)" ölçütleri; karar 0014 §2 (dışa aktarma ayrı izin), 0021 (tablo), 0034 (yükleme).
+
+Kişi tabloda gördüğü süzülmüş kayıtları `.xlsx` olarak indirir, Excel'de düzeltir ve "Excel yükle" ile geri verir. Program yalnız kişinin **dokunduğu** hücreleri yazar.
+
+## 1. Dosya nerede ve nasıl oluşur
+
+- Dosya tarayıcıda, Web Worker'da yazılır; sunucuda dosya oluşmaz ve saklanmaz. Yazıcı 8-6'nın `xlsx-writer.ts` dosyasıdır; genişletilir (§3).
+- İki yeni rota, ikisi de `mode: read`, `action: export`:
+  - `POST /records/:type/export`: gövdesi liste isteğidir (`view`, `saved`, `filter`, `search`, `sort`; sayfa yok). Cevap: sıralı kayıt kimlikleri, `stamp`. En çok `IMPORT_LIMITS` satır sınırı (100.000) kadar; fazlası varsa `too_many` ile sayı döner, dosya yazılmaz, kişiye süzmesi söylenir.
+  - `POST /records/:type/export/rows`: en çok 200 kimlik ve sütunlar. Cevap: satırlar, her birinde `mark` ve `cellKey` (§4), `stamp`. Değerler ile kaydın son değişikliği aynı anlık görüntüden okunur (okuyan rota REPEATABLE READ'dir).
+- Kimlikler bir kez alındığı için aktarma sürerken eklenen ya da silinen kayıt satır atlatmaz, yineletmez. Arada silinen ya da kişiye kapanan kayıt cevapta yoktur; dosyaya girmez ve sonunda sayısı söylenir ("3 kayıt arada silindi ya da size kapandı").
+- Parçalar en çok ikişer istenir. 503 `service_busy` beklenip yinelenir. `stamp` değişirse (yetki ya da tanım değişti) yazılan atılır, baştan bir kez yeniden denenir, yine değişirse söylenir.
+- İlerleme sayıyla görünür, vazgeçilebilir. Yarım dosya hiç verilmez.
+
+## 2. Yetki
+
+- Her değer `export` izninden geçer, `read` yetmez: dosyaya yalnız **aynı rolün hem aktardığı hem gösterdiği** alan girer. Süzme, sıralama ve arama da `export` izinlerine bakar; yoksa görünmeyen alan süzgeçle sorulabilirdi.
+- Bağlı türde `export` izni yoksa yalnız bağlı kaydın anahtarı yazar, oradan geçen sütun (`iso.revision`) dosyada yoktur.
+- Rolde bütünüyle kapalı sütun dosyada yoktur ve adı hiçbir yerde, gizli satırda da geçmez. Yalnız o satırda kapalı hücrede ve kişinin göremediği bir kayda giden bağda "Görmeye yetkiniz yok" yazar; çoklu bağda görünenlerin yanına eklenir.
+- Görünümün kendi koşulu da sorulur: koşuldaki bir yol `export` izniyle okunamıyorsa düğme çizilmez, rota reddeder. Yoksa o alan boş sayılır ve dosya sessizce yanlış kümeyi taşırdı.
+- Kişi adları (kendi firmasının dışındakiler) ve kişi süzgeci de `export` izninden hesaplanır, `read`'den değil.
+- Motor: `listRecords`, `listFields`, `loadRecords`, `doubtsIn` ve `access.reference` çağrıları `SeeAction` alacak biçimde genişletilir; `as` ile tip zorlanmaz (bağdan gelen değer yoksa `read` ile dolardı).
+- Düğme, görünümü `export: ["xlsx"]` diyen ve türü aktarabilen kişiye çizilir; bunu sunucunun görünüm cevabı söyler.
+- Süzgeçteki ya da sıralamadaki alan kişiye görünür ama aktarılamazsa (`unknown_field`) ekran söyler: "Bu süzgeçle aktaramazsınız."
+
+## 3. Dosyanın biçimi
+
+- Tek sayfa. 1. satır gizlidir (programın satırı), 2. satır grup adı, 3. satır sütun adı; veriler 4. satırdan başlar. Grup adı birleşik hücredir. Başlık kalın, üstte ve numara sütunlarının solunda dondurulmuş. Excel'in süzgeci açıktır ve aralığı **A3'ten** son sütun ve satıra kadardır; A3 dolu yazılır. Aralık A'yı almasaydı, sıralayan kişi bütün izleri kaydırırdı.
+- Diller: başlık ve seçenekler kişinin dilinde yazılır; yükleme iki dili de tanır.
+- **Sütunlar:** kişi seçer: "Ekranda gördüğüm sütunlar" (önerilen; kişisel düzenin sırasıyla) ya da "Tablonun bütün sütunları". Numaranın parçaları her durumda girer.
+- Değer ekranda göründüğü gibi değil, Excel'in anladığı gibi yazılır: sayı sayı, tarih tarih, seçenek etiketi, çoklu değer `; ` ile. Bağ, yüklemenin aynı kayda geri çevirdiği yazımla yazılır. Uymayan (kırmızı) metin olduğu gibi ve kırmızı yazılır; yerindeki sütun boş sayılmaz.
+- Onay bekleyen değerde kayıttaki değer yazar, beklediği dosyada söylenmez.
+- Yüklenemeyen sütunun (hesaplanan, bağdan gelen) başlığı gridir: "bu sütun geri yüklenmez".
+- Dosya adı: proje numarası, tablo adı, gün.
+
+**Gizli A sütunu ve 1. satır.** A1: `qualitek:1`, proje kimliği, tür, görünüm, dil. Öteki sütunların 1. satırında `qk:` önekiyle alanın yolu yazar (öneksiz `spool`, `wps` başlık sanılıyordu; denendi). A4'ten aşağısı satırın **izi**dir: sunucunun verdiği `mark` ve hücre özetleri. Özetlerin yolları A2'dedir. Sütun yer değiştirirse yolu onunla gider; sütun silinirse özetleri boşta kalır.
+
+A1'i `qualitek:` olan sayfada, hangi yolla okunursa okunsun, 1. satır ve A sütunu veri sayılmaz, başlık 2. ve 3. satırdır. Bu, 6-6b'de yapılır. "Görmeye yetkiniz yok" yazısı da her dosyada, iki dilde tanınır ve hücre atlanır.
+
+## 4. İz: kimseye bir şey söylemeyen işaret
+
+- `mark` **şifreli** bir metindir (AES-256-GCM; anahtar `APP_SECRET`'tan bu iş için türetilir, 12 baytlık rastgele nonce, proje ve tür ek veridir). İçinde kaydın kimliği, aktarma anındaki son `record_change.seq` ve 16 baytlık rastgele bir sayı vardır; boyu sabittir. Açık yazılsaydı `seq` bütün projelerin sayacını, değişiklik sayısı da kapalı alanların ve iş atamasının değiştiğini söylerdi.
+- `cellKey`, işaretin içindeki **rastgele sayıdan** ve sunucunun gizli anahtarından türetilir; her aktarmada her satırda yenidir ve **dosyaya yazılmaz**. Alanın anahtarı ondan ve yoldan türetilir (`HMAC(cellKey, yol)`).
+- **Hücre özeti:** alanın anahtarı ve hücrenin değeri üzerinden 30 bit (5 harf). "Boş", "görmeye yetkiniz yok" ve "kesilmiş metin" de özetlenir, açık yazılmaz; yoksa silinen VT sütununun hangi satırda dolu olduğu okunurdu. Değer, okuyucunun geri vereceği haliyle alınır: `özet(oku(yaz(değer)))`, sayıda 15 basamak; yoksa satır sonu ya da saniye kesri dokunulmamış hücreyi değişmiş gösterirdi (denendi).
+- **Dosyanın işareti** (`fileMark`, A2'de) aktarılan yolların listesini şifreli taşır; silinmiş ya da kapalı bir sütunun adı dosyada açık durmaz.
+- Kişi welder sütununu silip dosyayı işverene gönderirse, o değerler dosyadan hiçbir yolla okunamaz.
+- Yüklemede `POST /records/:type/export/open` işaretleri parça parça açar; `import` izni ister. Cevap **alan alan** verilir: yolun adı ve anahtarı yalnız kişinin **o kayıtta gördüğü** alan için gelir. Ana firmanın dosyasını yükleyen taşeron kendi gördüğü sütunlarda olağan çalışır; görmediği sütunun hücresi "kapalı" sayılır ve atlanır. Görünmeyen, silinmiş, olmayan, başka projenin ve bozuk işaretin cevabı aynıdır: "tanınmadı". Rota kimlik ve `seq` söylemez.
+- Karşılaştırma isteği `mark` taşır; sunucu onu kendisi açar ve görünürlüğü yeniden sorar.
+- `APP_SECRET` değişirse eski dosyaların hiçbir işareti tanınmaz. Bunun ayrı yolu yoktur: satırlar §5'in "Tanınmadı" kuralına girer. Olağan dosya sayılsaydı silinmiş kayıtlar yeniden açılırdı.
+
+## 5. Geri yükleme
+
+A1'i `qualitek:` ile başlayan sayfa **kendi dosyamızdır**; "Sütunlar" adımında hiçbir şey sorulmaz, eşleme yollardan gelir ve saklanan eşlemeye yazılmaz. Yolu olmayan (kişinin eklediği) sütun bugünkü gibi eşlenir. 1. satırı silinmiş dosya olağan dosyadır.
+
+- **Başka proje:** A1'deki proje bu proje değilse bir kez uyarılır: "Bu dosya başka bir projeden". Kişi sürdürürse izler hiç kullanılmaz, dosya olağan dosya gibi okunur. Başka türün dosyası reddedilir.
+- **Dokunulmamış satır** (hiçbir hücresi değişmemiş, kişinin eklediği sütunda da dolu hücresi olmayan) sunucuya hiç gitmez ve "değişmeyen" sayılır. Bu yüzden hiç değiştirilmemiş dosya tek geçmiş satırı yazmaz, taşeronun bekleyen önerisini geri çekmez, yüzde, "-" ya da iki anlamlı değer sormaz. Ekran iki sayıyı ayrı söyler: "29.988 satıra dokunulmamış".
+- **Dokunulmuş satır bütün hücreleriyle**, `mark` ve dokunulmuş yolların listesiyle (`touched`) gider. Var olan kayıtta yalnız dokunulmuş yollar karşılaştırılır ve yazılır; yeni kayıt bütün hücrelerle açılır (kopyadan açılan W08 çapsız, WPS'siz kalmaz).
+- **Numaranın dokunulmamış parçası** yalnız satırı bulmaya yarar, hiçbir zaman fark sayılmaz ve yazılmaz. Yoksa ISO-1 adı başka izometriye geçmişse kaynak oraya taşınırdı.
+- **Dokunulduğu halde yazılamayan hücre** sessizce düşmez, nedeniyle listelenir: yüklenmeyen sütun, çoklu bağdan çıkarılan numara (yükleme yalnız ekler), kesilmiş metin.
+- Düzeltme önerileri, sütun ve değer soruları yalnız dokunulmuş hücrelere bakar.
+- İşareti tanınan satırda kayıt, numara okunmadan **önce** bulunur; numaranın dokunulmamış parçası için kaydın bugünkü bağı kullanılır. İzometrisinin adı değişmiş kaynak yoksa daha baştan reddedilirdi.
+- İzi olmayan satır (kişinin eklediği) olağan satırdır. Anahtarı olmayan tür yüklenemez; aktarma penceresi bunu söyler.
+
+**Satır hangi kayıttır** (sunucu söyler). Karar, numaraya **dokunulup dokunulmadığına** bakar:
+
+| İz | Satırdaki numara | Sonuç |
+| --- | --- | --- |
+| Görünen kayıt X | Dokunulmamış | X'tir; bugünkü numarası değişmiş ya da numara başkasına verilmiş olsa da |
+| Görünen kayıt X | Değiştirilmiş, X'in bugünkü numarası | X'tir |
+| Görünen kayıt X | Değiştirilmiş, başka | Sorulur: `moved` |
+| Tanınmadı (silinmiş, görünmeyen, hiç olmamış) | Dokunulup dokunulmadığı bilinmez | Ayrı grup, işaretsiz: "Aktarılan kayıt artık yok ya da size açık değil". Numarası bugün görünen bir kaydınsa o kayıtla karşılaştırılır, o da işaretsizdir |
+
+Elle yazılan **eski** numara X saymaz: W05 bugün başka bir kaynağınsa değerler sorulmadan yanlış kayda giderdi. `docs/05`'teki "bugünkü ya da eski numarası" sözü böyle daralır.
+
+- `moved` satırında hiçbir şey işaretli gelmez. İki grup vardır:
+  - **Numarası değiştirilmiş** (iz dosyada tek satırda): tek tek ya da topluca "numarası değişti" seçilir; boş spool'u dolduran kişi 300 satırı bir basışla yanıtlar. Numarayı program veriyorsa ya da kişi yazamıyorsa seçenek yoktur.
+  - **Kopyalanmış satır** (iz birden çok satırda; numarası dokunulmamış olan X'tir): tek tek ya da topluca "yeni kayıt olarak aç"; karar 0034'ün "zaten var" ve "benzer" soruları yine sorulur.
+  - Numara bugün görünen bir Y kaydınınsa seçenekler "Y'yi değiştir" ve "atla"dır.
+- **Numarası değiştirilmemiş kopya:** aynı iz ve aynı numara, dokunulmamış satırlar ayrılmadan **önce** dosyanın bütün satırlarında aranır. Hücreleri farklıysa ikisi de yazılmaz (`key_twice`), yoksa W07'nin kopyasına yazılan değerler W07'yi sorulmadan ezerdi; aynıysa biri atlanır.
+- **Karışmış dosya:** izlerin çoğunun numarası tutmuyorsa bir kez uyarılır. Yalnız bir sütun sıralanmışsa numaralar tutar ama değerler yer değiştirmiştir: bir sütunda, aktarmadan sonra programda değişmemiş ve dokunulmuş en az üç hücrenin programdaki değerleri ile dosyadaki değerleri (boşlar dahil) aynı çokluksa, ya da en az on hücrede onda dokuzu örtüşüyorsa, o sütun "yer değiştirmiş görünüyor" diye sorulur ve hücreleri işaretsiz gelir. Hücrelerin çoğunun dokunulmuş olması tek başına ölçüt değildir: %90'ı Accept olan sonuç sütununda sıralama hücrelerin ancak %18'ine dokunur (denendi).
+
+**Arada değişmiş (alan alan).** Dokunulmuş hücre için sunucu, o yerin işaretteki `seq`'ten sonra değişip değişmediğini geçmişten söyler. Yer `compare-since.ts` kuralıyla bulunur ve değişikliğin eski **ve** yeni yerine bakılır (1. sıradan 2. sıraya kaydırılan welder ikisine de sayılır); aynı yerin kırmızı metin satırı da sayılır. Görünürlük `showsField` ile, bağda hedefinkiyle birlikte sorulur.
+
+| Dosyada | Programda sonradan | Sonuç |
+| --- | --- | --- |
+| Dokunulmamış | Ne olursa olsun | Atlanır |
+| Dokunulmuş | Değişmemiş | İşaretli gelir, yazılır |
+| Dokunulmuş | Değişmiş, bugünkü değer dosyadakiyle aynı | Atlanır |
+| Dokunulmuş | Değişmiş, farklı | İki değer yan yana, işaretsiz, "siz aktardıktan sonra değişmiş" |
+
+Değişip eski haline dönen alan da "değişmiş" sayılır; güvenli yöndür. Geçmişi kişiye kapalı alanda hücre işaretsiz ve "aktarıldığından beri değişmediği bilinmiyor" diye gelir. Yazarken `version` yine sınanır.
+
+Dolu VT, onaya giden değer, kırmızı metin ve öteki bütün kurallar karar 0034'teki gibidir; yeni yazma yolu yoktur.
+
+## 6. Boşaltılan hücre
+
+Değeri varken aktarılmış, dosyada boş gelen hücre **boşaltılmıştır**. Olağan dosyada boş hücre hiçbir şey demez; kendi dosyamızda özet, kişinin sildiğini söyler. "Boşaltılan hücreler" ayrı bir gruptur ve işaretsiz gelir; kişi tek basışla hepsini ya da tek tek seçer, yalnız o zaman alan boşalır. Zorunlu alan, numaranın parçası ve onay isteyen alan boşaltılamaz. Silinmiş sütun boşaltma değildir, "Görmeye yetkiniz yok" yazısını silmek de.
+
+Boşaltılamaz: firma alanı (taşeron kaydı artık göremezdi), görünmeyen üyesi olan çoklu bağ, yüklenmiş NDT sonucu (`importable`). Kuralın yazdığı oran boşaltılırsa kural yeniden doldurabilir; ekran "istenmiyorsa 0 yazın" der. İstek `null` değil ayrı bir "boşalt" işareti taşır.
+
+## 7. Ekran
+
+- Tablonun üstünde, "Excel yükle"nin yanında "Excel'e aktar". Telefonda çizilmez ("Excel yükle" gibi).
+- Küçük pencere: kaç kaydın aktarılacağı, süzgeç varsa bunun söylenmesi, sütun seçimi, "Aktar". Sonra ilerleme ve vazgeçme; bitince dosya iner.
+- Yükleme ekranında kendi dosyamız tanınınca: "Bu dosya 2 Ocak'ta bu tablodan aktarılmış. 12 satırda 15 hücre değiştirilmiş."
+
+## 8. Sözleşme (6-6a ile 6-6b arasında)
+
+Tipler `libs/engine/src/records/export/contract.ts` dosyasındadır; ekran onları `apps/web/src/api/` altındaki şemayla okur.
+
+```ts
+type ExportAsked = Pick<ListRequest, 'view' | 'saved' | 'filter' | 'search' | 'sort' | 'columns'>
+type ExportIds =
+  | { ok: true; ids: readonly string[]; fileMark: string; stamp: string }
+  | { ok: false; code: 'too_many'; count: number; max: number }
+interface ExportRowsAsked { ids: readonly string[]; columns: readonly string[] } // en çok 200 ve 200
+interface ExportRow extends Omit<ReadRecord, 'version' | 'can' | 'doubts' | 'approved'> {
+  mark: string
+  cellKey: string
+} // `closed` ve `texts` kalır
+interface ExportRows { rows: readonly ExportRow[]; stamp: string } // olmayan kayıt cevapta yok
+interface OpenMarks { fileMark: string; marks: readonly string[] } // en çok 400
+interface OpenedMarks {
+  paths: readonly (string | null)[] // dosyanın sırasıyla; null: kişiye kapalı
+  rows: readonly (readonly (string | null)[] | null)[] // işaret başına alan anahtarları; null: tanınmadı
+}
+```
+
+Görünümün cevabına `exports: { columns: readonly string[] } | null` eklenir: aktarılabilen yollar, görünümün sırasıyla; `null` ise düğme çizilmez. Ekran kişisel düzeni bunun üstüne uygular.
+
+## 9. Hız
+
+30.000 kayıt ve bütün sütunlar hedefi 60 saniye, 100.000 kayıt 4 dakikadır; arada ekran donmaz. Ölçülmeden söz verilmez. Dokunulmamış dosyanın karşılaştırılması sunucuya gitmediği için okuma süresi kadardır.
+
+## Parçalar
+
+| Parça | Ne | Denetim |
+| --- | --- | --- |
+| 6-6a | Sunucu: `export` izniyle liste ve satır rotaları, şifreli işaret, görünüm cevabında düğme bilgisi | Sıkı |
+| 6-6b | Dosya, iz, özet, düğme ve pencere (ilk denenen hal: dosya iner, olağan yolla da yüklenir) | Ekran |
+| 6-6c | Geri yükleme: tanıma, dokunulmamışı ayırma, kimlik ve "arada değişmiş" | Sıkı |
+| 6-6d | Boşaltılan hücreler | Sıkı |
+
+## Kabul ölçütleri
+
+- **E1** `docs/05`'in beş "(6-6)" ölçütü. Birinci ölçüt ana firma ve taşeronla, her hazır yüklenebilir türde, tarayıcıda gerçek dosyayla sınanır; Excel'in dosyayı açıp kaydetmesi taklit edilir (metin `sharedStrings`, sütun biçimleri).
+- **E2** `read` var `export` yok: rota 403, düğme yok. İki rolün yarımları birleşmez; rastgele rollerle dosya elle hesapla aynıdır. Görünmeyen alanın adı, sayısı ya da değeri dosyanın hiçbir baytında yoktur.
+- **E3** Aktarılamayan alanla süzme ve sıralama reddedilir.
+- **E4** Aktarma sürerken eklenen, silinen ve değişen kayıt: satır yinelenmez, atlanmaz; işaret değerlerle aynı andandır.
+- **E5** Kopyalanmış satır, sıralanmış dosya, tek sütunu sıralanmış dosya, silinmiş ve yer değiştirmiş sütun, silinmiş 1. satır, silinmiş A sütunu: sessiz yanlış yazma 0 (rastgele dünya; bağ, welder sırası ve kırmızı metin dahil). Kopyadan açılan kayıt kaynağıyla hücre hücre aynıdır.
+- **E6** Numarası sonradan değişmiş kayıt ve numarası başkasına verilmiş kayıt doğru bulunur.
+- **E7** Görünmeyen, silinmiş, olmayan ve başka projenin işaretinin cevabı harfi harfine aynıdır. Dosyadaki işaret ve özetlerden değer, sayaç ya da değişiklik sayısı çıkmaz.
+- **E9** Gerçek Excel'de süzgeç okuyla sıralayıp kaydetmek izleri bozmaz (elle sınanır). 100.000 satırlık dosya Excel'de kaydedildikten sonra okuyucunun sınırlarına takılmaz.
+- **E8** Formül gibi başlayan metin (`=`, `+`, `-`, `@`) Excel'de metin kalır.
+
+## Vazgeçilenler
+
+- **Sunucuda dosya yazmak:** dosyayı saklama, silme ve indirme yetkisi gerektirirdi.
+- **Gizli sayfada ilk değerler, anahtarsız özet:** §4'teki sızma.
+- **Dosya için tek an:** onay sırası değildir (karar 0019 §5).
+- **Alanın aktarma anındaki değerini geçmişten kurmak** (`docs/05`'in ilk tarifi): bağlı kaydın numarası ya da seçeneğin adı sonradan değişince dokunulmamış hücre de "farklı" çıkardı. Özet aynı soruyu kesin cevaplar.
+- Resmî şablona aktarma (`template:`), seçili satırları aktarma (satır seçimi yok) ve aktarmanın günlüğü: `docs/bekleme-listesi.md`.
