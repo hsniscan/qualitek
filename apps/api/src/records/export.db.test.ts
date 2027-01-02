@@ -2,6 +2,7 @@
 // 0035, E2, E3, E4, E7): who gets what, what a mark opens and to whom.
 import { randomUUID } from 'node:crypto'
 import type { ExportRow, ExportRows, OpenedMarks } from '@qualitek/engine'
+import { withClient } from '@qualitek/db/testing'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadCatalog } from '../packages/catalog.ts'
@@ -17,7 +18,10 @@ import {
   type Place,
 } from '../test-support/people-db.ts'
 import { asOwner } from '../test-support/projects.ts'
+import { whileWaiting } from '../test-support/waiting.ts'
 import { exportMarks, fieldKey } from './export-marks.ts'
+
+type Client = Parameters<Parameters<typeof withClient>[1]>[0]
 
 let h: DbHarness
 let app: Hono
@@ -179,6 +183,53 @@ describe('what is taken out', () => {
       row?.mark ?? '',
     )
     expect(opened).toEqual({ id: weld, seq: 0n, cellKey: row?.cellKey })
+  })
+
+  it('the change somebody makes between the values and its number is not in the mark', async () => {
+    const id = await add('weld', 'ISO-3|SP01|W01', parties.us, { size_inch: 1 })
+    const at = { projectId: place.projectId, type: 'weld' }
+    const change = async (client: Client, size: number): Promise<bigint> => {
+      await client.query(
+        `update record set data = data || jsonb_build_object('size_inch', $2::int) where id = $1`,
+        [id, size],
+      )
+      const { rows } = await client.query<{ seq: string }>(
+        `with o as (
+           insert into operation (id, account_id, project_id, kind, actor_id, created_by,
+                                  definition_version_id)
+           select $2, account_id, project_id, 'edit', created_by, created_by, definition_version_id
+             from record where id = $1 returning *)
+         insert into record_change (account_id, project_id, created_by, operation_id, record_id,
+                                    record_type, path, new_value)
+         select account_id, project_id, created_by, id, $1, 'weld', 'size_inch', to_jsonb($3::int)
+           from o returning seq::text`,
+        [id, randomUUID(), size],
+      )
+      return BigInt(rows[0]?.seq ?? -1)
+    }
+    const said = (row: ExportRow | undefined): unknown => [
+      row?.values['size_inch'],
+      exportMarks(TEST_SECRET).open(at, row?.mark ?? '')?.seq,
+    ]
+    const first = await withClient(h.db.owner, (client) => change(client, 2))
+    let second = -1n
+    // the file has read the record and waits for the changes; then the record is changed once more
+    const [meanwhile] = await whileWaiting(
+      h.db,
+      place.projectId,
+      () => [rowsFor(inspector, [id], ['size_inch'])],
+      async (client) => {
+        second = await change(client, 3)
+      },
+      (client) => client.query('lock table record_change in access exclusive mode'),
+    )
+    expect(said(meanwhile?.[0])).toEqual([2, first])
+    const [after] = await rowsFor(inspector, [id], ['size_inch'])
+    expect(said(after)).toEqual([3, second])
+    // the tests after this one count the records
+    await asOwner(h.db, [
+      ['update record set deleted_at = now(), deleted_by = created_by where id = $1', [id]],
+    ])
   })
 
   it('no row comes twice or is missed when records are opened and deleted meanwhile', async () => {
