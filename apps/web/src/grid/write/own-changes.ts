@@ -45,3 +45,17 @@ export const isOwnThere = (
   spot: CellSpot,
   plain: string,
 ): boolean => own?.get(spotKey(spot)) === plain
+
+/** Whether this person has written something else there since that row was read: it says nothing of today. */
+export const isWrittenSince = (
+  all: readonly OwnChange[],
+  { id, version }: { readonly id: string; readonly version: number },
+  spot: CellSpot,
+  plain: string,
+): boolean => {
+  const since = all
+    .filter((one) => one.record === id && one.version > version && one.plains.has(spotKey(spot)))
+    .toSorted((a, b) => a.version - b.version)
+    .at(-1)
+  return since !== undefined && since.plains.get(spotKey(spot)) !== plain
+}

@@ -114,6 +114,24 @@ describe('only this person has written: they are not asked', () => {
     }
   })
 
+  // The answer was lost and the record is gone by the second one: nothing has shown the row since (undo-random, 184319).
+  it('what stood there before typed again, while that is undone in a record that is gone', async () => {
+    const one = await held(FIELDS)
+    const row = one.at('r1', 'no').row as SeenRow
+    one.write('r1', 'no', 'MINE')
+    await one.last().reach()
+    await one.last().answer(failure('network_error'))
+    one.server.remove('r1')
+    undo(one)
+    await one.clock.pass(5000)
+    await one.last().answer()
+    one.store.write({ view: VIEW, record: 'r1', spot: SPOTS.no, row }, { text: 'r1', value: 'r1' })
+    await one.lastUndo().answer()
+    await answerAll(one)
+    expect(stored(one.server, 'r1', 'no')).toBe('MINE')
+    expect(problemsOf(one.store)).toEqual([['r1', 'record_gone', 'r1']])
+  })
+
   it('the list is there before the answer', async () => {
     const one = await held(FIELDS)
     one.write('r1', 'no', 'MINE')
