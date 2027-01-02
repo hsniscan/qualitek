@@ -42,10 +42,7 @@ function lettersOf(word: Element): number {
  * Of a button that has an icon, how much wider it is than now with its word, than with its icon, and than not there at
  * all. Which of the two is on screen makes no difference to the room that comes of it: the one would call for the other.
  */
-function wordOf(
-  button: Element | null,
-  isClose: boolean,
-): {
+function wordOf(button: Element | null): {
   readonly missing: number
   readonly saved: number
   readonly own: number
@@ -55,7 +52,7 @@ function wordOf(
   if (icon == null || word == null || widthOf(button) === 0) return { missing: 0, saved: 0, own: 0 }
   const saved = Math.max(0, lettersOf(word) - ICON)
   const missing = widthOf(icon) > 0 ? saved : 0
-  return { missing, saved, own: widthOf(button) + missing + GAP + (isClose ? closerBy(button) : 0) }
+  return { missing, saved, own: widthOf(button) + missing + GAP }
 }
 
 const closerBy = (button: Element | null): number => {
@@ -63,8 +60,8 @@ const closerBy = (button: Element | null): number => {
   return widthOf(button?.querySelector('.icon')) > 0 ? CLOSER.icon : CLOSER.word
 }
 
-/** `isClose`: they stand so now; what comes of it is the same. */
-function roomOf(bar: Element, ends: Element | null | undefined, isClose: boolean): BarRoom {
+/** They do not stand close now (`measured`). */
+function roomOf(bar: Element, ends: Element | null | undefined): BarRoom {
   const { clientWidth } = bar
   if (ends == null) {
     return {
@@ -74,13 +71,12 @@ function roomOf(bar: Element, ends: Element | null | undefined, isClose: boolean
       closest: clientWidth,
     }
   }
-  const words = GIVE_WORD.map((name) => wordOf(ends.querySelector(name), isClose))
+  const words = GIVE_WORD.map((name) => wordOf(ends.querySelector(name)))
   const sumOf = (all: typeof words, what: 'missing' | 'saved' | 'own'): number =>
     all.reduce((sum, one) => sum + one[what], 0)
   const drawn = [...ends.querySelectorAll(BUTTONS)].filter((one) => widthOf(one) > 0)
   const gaps = Math.max(0, drawn.length - 1) * CLOSER.gap
-  const now = isClose ? drawn.reduce((sum, one) => sum + closerBy(one), gaps) : 0
-  const width = widthOf(ends) + now + sumOf(words, 'missing')
+  const width = widthOf(ends) + sumOf(words, 'missing')
   // With every icon, whichever is seen now.
   const closer = drawn.reduce((sum, one) => {
     const hasIcon = GIVE_WORD.some((name) => one.matches(name))
@@ -88,7 +84,7 @@ function roomOf(bar: Element, ends: Element | null | undefined, isClose: boolean
   }, gaps)
   const kept = [...ends.querySelectorAll(KEEPS_WORD)]
     .filter((one) => widthOf(one) > 0)
-    .reduce((sum, one) => sum + widthOf(one) + GAP + (isClose ? closerBy(one) : 0), 0)
+    .reduce((sum, one) => sum + widthOf(one) + GAP, 0)
   // A tenth is what a sum of widths may be out by; 0 would say that nothing is laid out.
   const beside = (taken: number): number =>
     Math.max(clientWidth === 0 ? 0 : 1, clientWidth - Math.ceil(taken - 0.1) - GAP)
@@ -98,6 +94,26 @@ function roomOf(bar: Element, ends: Element | null | undefined, isClose: boolean
     closest: beside(width - sumOf(words, 'saved') - closer),
     beside: [0, 1, 2, 3].map((icons) => beside(width - sumOf(words.slice(0, icons), 'saved'))),
   }
+}
+
+/**
+ * However the buttons stand now, the same has to come of it, or the one look would call for the other without an end. So
+ * they are always measured in one line and not close: in a narrow bar they go over to a second line, and the box of them
+ * is then no wider than the bar. Nothing is drawn in between.
+ */
+function measured(
+  filters: Element | null,
+  bar: Element,
+  ends: Element | null | undefined,
+): BarRoom {
+  const isClose = filters?.classList.contains(CLOSE) === true
+  const style = ends instanceof HTMLElement ? ends.style : null
+  if (isClose) filters.classList.remove(CLOSE)
+  if (style !== null) [style.width, style.maxWidth, style.flexShrink] = ['max-content', 'none', '0']
+  const room = roomOf(bar, ends)
+  if (style !== null) [style.width, style.maxWidth, style.flexShrink] = ['', '', '']
+  if (isClose) filters.classList.add(CLOSE)
+  return room
 }
 
 const isSame = (a: BarRoom, b: BarRoom): boolean =>
@@ -117,7 +133,7 @@ export function useBarRoom(filtersRef: RefObject<HTMLElement | null>): BarRoom {
     const ends = filtersRef.current?.nextElementSibling
     if (bar === null || bar === undefined) return undefined
     const measure = (): void => {
-      const next = roomOf(bar, ends, filtersRef.current?.classList.contains(CLOSE) === true)
+      const next = measured(filtersRef.current, bar, ends)
       setRoom((last) => (isSame(last, next) ? last : next))
     }
     measure()

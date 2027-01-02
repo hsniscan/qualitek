@@ -86,6 +86,22 @@ test('the button of the deleted records takes no filter from the bar', async ({
     return { words, exportWords }
   }
   expect(await wordsAt('no filter')).toEqual({ words: [1024, 1920], exportWords: [1024, 1920] })
+  await test.step('it comes to rest however narrow it is, as beside an open card', async () => {
+    await page.setViewportSize({ width: 1440, height })
+    const setWidth = (width: string): Promise<void> =>
+      page.evaluate((to) => {
+        const around = document.querySelector('.grid-tools')?.parentElement
+        if (around == null) throw new Error('no bar')
+        around.style.width = to
+      }, width)
+    for (let width = 360; width <= 1180; width += 20) {
+      await setWidth(`${String(width)}px`)
+      const now = await barOf(page)
+      // one line for the search, one for the filters and two for the buttons at the most
+      expect(now.height, `a bar of ${String(width)}`).toBeLessThanOrEqual(4 * 40 + 3 * 8)
+    }
+    await setWidth('')
+  })
   await test.step('what a file is uploaded with is written out at every width', async () => {
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height })
