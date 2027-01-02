@@ -155,6 +155,14 @@ export function useWriting(options: WritingOptions): WritingAround {
       return
     }
     onShow(path)
+    const { record: own, edit = null, path: openIn } = active ?? {}
+    if (own?.id === record && edit !== null && openIn === path) {
+      // They are in it: nothing has to be looked for, and its box stays, also while another list is on its way. To leave
+      // it until the row is there would write half of what is being typed (use-grid-input.ts).
+      setAim(null)
+      onRequest({ path, record: own, edit })
+      return
+    }
     if (seen.placeOf(record) === null) onFind?.(key)
     setAim({ record, path, list: seen.list })
     // At once, so that no letter goes to the button that was pressed.
