@@ -191,7 +191,8 @@
   font-size: var(--text-md);
 }
 
-.import-part > .paste-help {
+.import-part > .paste-help,
+.import-part > .import-open {
   margin-bottom: var(--space-2);
 }
 

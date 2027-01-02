@@ -122,12 +122,37 @@ const put =
     return rows
   }
 
-it('says when the file was made, what of it was changed, and that what was deleted stays', async () => {
+it('says when the file was made and what of it was changed', async () => {
   await compared(put([1, 'height', 90], [2, 'height', null]))
   expect(said()).toContain('Bu dosya 02.01.2027 günü bu tablodan aktarılmış.')
   expect(said()).toContain('2 satırda 2 hücre değiştirilmiş; 3 kayda dokunulmamış.')
-  expect(said()).toContain('1 değeri sildiniz')
   expect(button('1 kaydı yaz').disabled).toBe(false)
+})
+
+it('lists the values that were deleted, unticked, and says how many go and went', async () => {
+  const server = await compared(put([1, 'height', 90], [2, 'height', null], [3, 'height', null]), {
+    turnsOwn: (answer) =>
+      answer.is === 'differs' && answer.row === 7
+        ? {
+            ...answer,
+            clears: answer.clears?.map((one) => ({ ...one, isOfRule: true as const })),
+            notCleared: [{ path: 'kind', why: 'required' }],
+          }
+        : answer,
+  })
+  const title = 'Sildiğiniz değerler (2)'
+  expect(said()).not.toContain('Boş hücre hiçbir değeri silmez.')
+  expect(said()).toContain('Dosyada sildiğiniz değerler ayrıca sorulur.')
+  expect(part(title).textContent).toContain('istenmiyorsa 0 yazın')
+  expect(said()).toContain('Sildiniz; bu alan boş olamaz, programda kalır.')
+  expect(part('Farklı olanlar (1)')).toBeDefined()
+  expect(boxes(title).map(({ checked }) => checked)).toEqual([false, false, false])
+  await press(boxes(title)[1] as HTMLElement)
+  expect(boxes(title)[0]?.indeterminate).toBe(true)
+  await press(boxes(title)[0] as HTMLElement)
+  await press(button('3 kaydı yaz, 2 değeri sil'))
+  expect(said()).toContain('2 değer silindi.')
+  expect(server.trees.get('tree-2')?.data.height).toBeUndefined()
 })
 
 it('has nothing to write of a file nobody has touched', async () => {

@@ -10,10 +10,39 @@ import { againOf, lastSeqs, openMark, sourceOf, undone, uploaded } from './own-w
 import { changed, openWriteDatabase, row } from './write-world.ts'
 import type { WriteDatabase } from './write-world.ts'
 
-const DEFINITION: JsonObject = change(COMPARE_DEFINITION, {
-  at: ['record_types', 'joint', 'fields', 'papers'],
-  set: { label: { tr: 'x', en: 'x' }, type: 'link', to: 'paper', many: true },
-})
+const label = { tr: 'x', en: 'x' }
+const share = { label, type: 'number' }
+const DEFINITION: JsonObject = change(
+  COMPARE_DEFINITION,
+  {
+    at: ['record_types', 'joint', 'fields', 'papers'],
+    set: { label, type: 'link', to: 'paper', many: true },
+  },
+  // the share of a joint follows its size
+  { at: ['record_types', 'joint', 'fields', 'share'], set: share },
+  {
+    at: ['record_types', 'joint', 'fields', 'share_rule'],
+    set: { label, type: 'text', editable_by: [] },
+  },
+  {
+    at: ['record_types', 'norm'],
+    set: {
+      ...{ label, module: 'jobs', key: ['norm_no'] },
+      fields: { norm_no: { label, type: 'text', required: true }, size: share, share },
+    },
+  },
+  {
+    at: ['rules'],
+    set: [
+      {
+        ...{ id: 'joint_share', module: 'jobs', label, record_type: 'joint' },
+        on: ['create', 'update:size'],
+        lookup: { table: 'norm', prefer: 'highest', match: ['size'] },
+        do: [{ set: 'share', to: 'lookup.share', row: { share_rule: 'norm_no' } }],
+      },
+    ],
+  },
+)
 let db: WriteDatabase
 let desk: Desk
 beforeAll(async () => {
@@ -141,6 +170,33 @@ it('stays where it may not be empty, and the reason is told', async () => {
   expect(clearsOf(answer)).toMatchObject([{ path: 'size' }])
   const firm = await back(['firm'])
   expect(firm).toMatchObject({ is: 'same', notCleared: [{ path: 'firm', why: 'party' }] })
+})
+
+it('says of a value a rule writes that it may be filled in again', async () => {
+  await put(desk, changed('joint', at.joint, (await look()).version, { share: 10 }))
+  expect(clearsOf(await back(['size', 'share']))).toMatchObject([
+    expect.not.objectContaining({ isOfRule: true }),
+    { path: 'share', now: { value: 10 }, isOfRule: true },
+  ])
+})
+
+it('stays where a link stands that the person is not told of, and nothing of it is said', async () => {
+  const theirs = randomUUID()
+  await put(desk, row('paper', { paper_no: 'WP-9', owner: desk.at.them }, theirs))
+  await put(
+    desk,
+    changed('joint', at.joint, (await look()).version, { papers: { add: [{ id: theirs }] } }),
+  )
+  desk = { ...desk, who: await db.person(desk.at, ['own_loader']) }
+  const before = await look()
+  const answer = await back(['papers', 'size'])
+  expect(answer.notCleared).toEqual([{ path: 'papers', why: 'hidden' }])
+  expect(clearsOf(answer)).toMatchObject([{ path: 'size' }])
+  expect(JSON.stringify(answer)).not.toContain(theirs)
+  await expect(uploaded(desk, SOURCE, [await emptying(['papers'])])).rejects.toThrow(
+    '"code":"validation_failed"',
+  )
+  expect(await look()).toEqual(before)
 })
 
 it('is taken only from a file of this table, and never with a value for the same place', async () => {

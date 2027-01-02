@@ -561,6 +561,38 @@ test('a subcontractor changes a result that stands: it waits for a yes, and an u
     await button(dialog, 'Vazgeç').click()
     await expect(dialog).toHaveCount(0)
   })
+  await test.step('the full VT result deleted in the file is asked for as well, and stands until the yes', async () => {
+    await button(page, 'Excel yükle').click()
+    await compare(
+      await file.with((rows, at) => {
+        put(rows, rowOf(rows, at, 'ISO-01001', 'W01'), at('vt_result'), null)
+        return rows
+      }),
+    )
+    const cleared = dialog.getByRole('region', { name: 'Sildiğiniz değerler (1)' }).first()
+    await expect(cleared).toContainText('Silinmesi ana firmanın onayına gider.')
+    await expect(button(dialog, '0 kaydı yaz')).toBeDisabled()
+    const box = cleared.getByRole('checkbox', { name: /değeri sil$/u })
+    await box.click()
+    await expect(box).toBeChecked()
+    await cleared.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: test.info().outputPath('19-taseron-siler.png') })
+    const before = await history(all.weld(0))
+    await button(dialog, '1 değeri onaya gönder').click()
+    await expect(dialog).toContainText('1 değer ana firmanın onayını bekliyor.')
+    await expect(dialog).not.toContainText('değer silindi')
+    expect(await history(all.weld(0))).toBe(before)
+    await button(dialog, 'Tabloya dön').click()
+    await expect(dialog).toHaveCount(0)
+    // The value is in the file again: the question is taken back.
+    await button(page, 'Excel yükle').click()
+    await compare(await file.with((rows) => rows))
+    await expect(dialog).toContainText('Geri çekilecek öneriler (1)')
+    await button(dialog, '1 öneriyi geri çek').click()
+    await expect(dialog).toContainText('1 bekleyen öneri geri çekildi.')
+    await button(dialog, 'Tabloya dön').click()
+    await expect(dialog).toHaveCount(0)
+  })
 
   const heats = (...welds: readonly string[]): Promise<ChosenFile> =>
     file.with((rows, at) => {
@@ -720,5 +752,81 @@ test('the same file comes back again and again: a value that is put back is show
     await it.shots('15-kopyanin-ikinci-yuklemesi')
     await written('1 kayıt değişti')
     await expect(status(page)).toContainText('21 kayıt')
+  })
+})
+
+test('a value deleted in the file goes only when it is ticked, and comes back with the undoing', async ({
+  visitor,
+  installation,
+}) => {
+  const it = await log(visitor, installation)
+  const { page, dialog, title, write, weld } = it
+  const file = await takenOut(page)
+  const inches = async (n: number): Promise<unknown> =>
+    /"size_inch":(\d+)/u.exec(JSON.stringify(await it.standing(weld(n))))?.[1]
+  const sizes = (): Promise<readonly unknown[]> => Promise.all([0, 1, 2].map(inches))
+  const all = [0, 1, 2].map((n) => String(size(n)))
+  /** Three sizes and a type, which no weld is without, are deleted; one size is another. */
+  const sent = (): Promise<ChosenFile> =>
+    file.with((rows, at) => {
+      for (const no of ['W01', 'W02', 'W03'])
+        put(rows, rowOf(rows, at, 'ISO-01001', no), at('size_inch'), null)
+      put(rows, rowOf(rows, at, 'ISO-01001', 'W04'), at('weld_type'), null)
+      put(rows, rowOf(rows, at, 'ISO-01001', 'W05'), at('size_inch'), 17)
+      return rows
+    })
+  const cleared = dialog.getByRole('region', { name: 'Sildiğiniz değerler (3)' }).first()
+
+  await test.step('nothing is ticked, and what is not ticked stays whatever else is written', async () => {
+    await it.choose(await sent())
+    await expect(cleared.getByRole('checkbox', { checked: true })).toHaveCount(0)
+    await expect(cleared.getByRole('row').filter({ hasText: 'W02' })).toContainText(
+      `${String(size(1))} in`,
+    )
+    await expect(dialog).toContainText('Sildiniz; bu alan boş olamaz, programda kalır.')
+    await expect(dialog).not.toContainText('Boş hücre hiçbir değeri silmez.')
+    await cleared.scrollIntoViewIfNeeded()
+    await it.shots('16-silinen-degerler')
+    await expect(write).toHaveText('1 kaydı yaz')
+    await write.click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await expect(dialog).not.toContainText('değer silindi')
+    expect(await sizes()).toEqual(all)
+    await button(dialog, 'Tabloya dön').click()
+  })
+  await test.step('one is ticked: it goes alone, and the undoing brings it back', async () => {
+    await it.choose(await sent())
+    const box = cleared.getByRole('row').filter({ hasText: 'W02' }).getByRole('checkbox')
+    await box.click()
+    await expect(box).toBeChecked()
+    await button(dialog, '1 kaydı yaz, 1 değeri sil').click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await expect(dialog).toContainText('1 değer silindi.')
+    await it.shots('17-silindi')
+    expect(await sizes()).toEqual([all[0], undefined, all[2]])
+    await button(dialog, 'Yüklemeyi geri al').click()
+    await expect(title('Yükleme geri alınsın mı?')).toBeFocused()
+    await button(dialog, 'Yüklemeyi geri al').click()
+    await expect(title('Yükleme geri alındı')).toBeFocused()
+    expect(await sizes()).toEqual(all)
+    await button(dialog, 'Tabloya dön').click()
+  })
+  await test.step('a column without any value left is warned of; one box ticks all of it', async () => {
+    await it.choose(
+      await file.with((rows, at) => rows.map((row) => row.with(at('size_inch'), null))),
+    )
+    await expect(dialog).toContainText(/sütununun bütün değerleri dosyada silinmiş/u)
+    const column = dialog.getByRole('region', { name: 'Sildiğiniz değerler (20)' }).first()
+    const every = column.getByRole('checkbox', { name: 'Hepsini işaretle' })
+    await every.click()
+    await expect(every).toBeChecked()
+    await expect(button(dialog, '20 kaydı yaz, 20 değeri sil')).toBeEnabled()
+    await column.scrollIntoViewIfNeeded()
+    await it.shots('18-butun-sutun')
+    await every.click()
+    await expect(every).not.toBeChecked()
+    await expect(write).toBeDisabled()
+    await leave(it)
+    expect(await sizes()).toEqual(all)
   })
 })

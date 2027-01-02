@@ -1,4 +1,4 @@
-import { LostRows, MovedRows, OwnSummary } from './OwnPart.tsx'
+import { ClearedValues, LostRows, MovedRows, OwnSummary } from './OwnPart.tsx'
 import { Fragment, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react'
 import type { ManyAsked, RequiredAsked } from './sheet-work.ts'
 import { numberText, type Group, type WaitedBy } from './groups.ts'
@@ -208,7 +208,8 @@ export function CompareGroups(
     changes.some(({ group }) => group === 'approval') ||
     compared.withdraws + compared.stands + compared.waits > 0
   const differsTitle = t(hasAsked ? 'import_at_once' : 'import_differs', {
-    n: n(hasAsked ? compared.atOnce : groups.differs.count),
+    // Rows of which a value was only deleted are told of in their own list.
+    n: n(hasAsked || compared.clears.count > 0 ? compared.atOnce : groups.differs.count),
   })
   const looked = groups.differs.count + groups.former.count + groups.elsewhere.count
   const elsewhereTitle =
@@ -248,7 +249,9 @@ export function CompareGroups(
       {cells === 0 ? null : (
         <Part title={differsTitle}>
           {isNumbered ? <p className="paste-help">{t('import_numbered_help')}</p> : null}
-          <p className="paste-help">{t('import_ticked_help')}</p>
+          <p className="paste-help">
+            {t(compared.own === null ? 'import_ticked_help' : 'import_own_ticked_help')}
+          </p>
           <fieldset className="import-by-column">
             <legend>{t('import_by_column')}</legend>
             {differs.map(({ path, count, ticked }) => (
@@ -316,6 +319,7 @@ export function CompareGroups(
       <MovedRows {...props} group="copied" />
       <MovedRows {...props} group="taken" />
       <LostRows {...props} />
+      <ClearedValues {...props} />
       {mixed === 0 ? null : (
         <Part title={t('import_mixed_cells', { n: n(mixed) })}>
           <LineTable
@@ -474,6 +478,40 @@ const sinceWhy = ({ isTouchUnknown, sinceUnknown, isAgain }: LineView['cell']): 
   return sinceUnknown === true ? 'import_since_unknown' : 'import_since_changed'
 }
 
+const NEXT_NAMES: Partial<Record<LinePart, MessageKey>> = {
+  withdraws: 'import_back_asked',
+  clears: 'import_clears_note',
+}
+const TICK_NAMES: Partial<Record<LinePart, MessageKey>> = {
+  withdraws: 'import_tick_back',
+  clears: 'import_tick_clear',
+}
+/** What the file would write is what the eye looks for; of a deleted value only notes stand there. */
+const LineNext = (props: {
+  readonly part: LinePart
+  readonly children: ReactNode
+}): ReactElement =>
+  props.part === 'clears' ? <span>{props.children}</span> : <strong>{props.children}</strong>
+
+/** What there is to know before a value is deleted (decision 0035 §6). */
+const ClearedNotes = ({
+  t,
+  cell,
+}: {
+  readonly t: Translate
+  readonly cell: LineView['cell']
+}): ReactElement => (
+  <>
+    {[
+      ...(cell.changedSince ? [sinceWhy(cell)] : []),
+      ...(cell.approval === null ? [] : ['import_clears_asked' as const]),
+      ...(cell.isOfRule === true ? ['import_clears_rule' as const] : []),
+    ]
+      .map((key) => t(key))
+      .join(' ')}
+  </>
+)
+
 export function LineTable(
   props: ListProps & {
     readonly part: LinePart
@@ -509,7 +547,10 @@ export function LineTable(
         { id: 'number', name: t('import_number') },
         { id: 'column', name: t('import_column') },
         { id: 'now', name: t('import_now') },
-        { id: 'next', name: t(part === 'withdraws' ? 'import_back_asked' : 'import_next') },
+        {
+          id: part === 'clears' ? 'why' : 'next',
+          name: t(NEXT_NAMES[part] ?? 'import_next'),
+        },
         ...(hasWhy ? [{ id: 'since', name: t('import_since_why') }] : []),
       ]}
       cells={({ index, row, key, keyNow, cell, text, isTicked, movedFrom, company }) => [
@@ -517,7 +558,7 @@ export function LineTable(
           key="tick"
           type="checkbox"
           checked={isTicked}
-          aria-label={t(part === 'withdraws' ? 'import_tick_back' : 'import_tick_cell', {
+          aria-label={t(TICK_NAMES[part] ?? 'import_tick_cell', {
             number: inOne(key),
             column: nameOf(cell.path),
           })}
@@ -544,10 +585,14 @@ export function LineTable(
         </span>,
         nameOf(cell.path),
         sideText(cell.now, cell.path, table, names, { t, locale }),
-        <strong key="next">
-          {isLinked(cell.path)
-            ? text
-            : sideText(cell.asked ?? cell.next, cell.path, table, names, { t, locale })}
+        <LineNext key="next" part={part}>
+          {part === 'clears' ? (
+            <ClearedNotes {...{ t, cell }} />
+          ) : isLinked(cell.path) ? (
+            text
+          ) : (
+            sideText(cell.asked ?? cell.next, cell.path, table, names, { t, locale })
+          )}
           {part === 'withdraws' ? (
             <span className="import-under import-line">
               {t('import_back_next', {
@@ -564,7 +609,7 @@ export function LineTable(
               })}
             </span>
           )}
-          {cell.approval === null || part === 'approval' ? null : (
+          {cell.approval === null || part === 'approval' || part === 'clears' ? null : (
             <span className="import-under import-line">{t('import_needs_yes')}</span>
           )}
           {cell.next !== null && 'text' in cell.next ? (
@@ -580,7 +625,7 @@ export function LineTable(
               {t('import_fix_moved', { name: nameOf(movedFrom) })}
             </span>
           )}
-        </strong>,
+        </LineNext>,
         ...(hasWhy ? [t(sinceWhy(cell))] : []),
       ]}
     />

@@ -32,6 +32,7 @@ interface Sent {
     readonly mark: string
     readonly touched: readonly string[]
     readonly again?: readonly string[]
+    readonly clears?: readonly string[]
     readonly empty?: readonly string[]
     readonly answer?: object
   }
@@ -139,16 +140,180 @@ it('asks about a column that was sorted by itself, blanks and all, and ticks non
   expect(work.sayMixed('height', true).toSend).toBe(6)
 })
 
-it('tells of what is touched and not written, and never of what is not touched', async () => {
-  const work = await back(
-    await edited(3, (rows) => {
-      rows[1]?.splice(at('height'), 1, null)
-      return rows
+const gone = (path: string, now: unknown, more: object = {}): object => ({
+  ...{ path, now: { value: now }, changedSince: false, approval: null, ...more },
+})
+const emptied = (count: number, ...cells: readonly (readonly [number, string])[]): Promise<Blob> =>
+  edited(count, (rows) => {
+    for (const [row, path] of cells) rows[row]?.splice(at(path), 1, null)
+    return rows
+  })
+/** What the next part says of each row. */
+const sentBy = (
+  work: SheetWork,
+): readonly { readonly row: number; readonly changes: object; readonly clears?: string[] }[] => {
+  work.startWriting()
+  return (JSON.parse(work.nextChunk('p', 1, 99).text) as { rows: never }).rows
+}
+
+it('says which values were deleted, and never of a part of the number', async () => {
+  const work = await back(await emptied(3, [1, 'height'], [2, 'tree']))
+  const sent = ask(work, () => found('differs', { clears: [gone('height', 2)] }))
+  // A row without its number is no row at all.
+  expect(sent.map(({ own }) => [own?.touched, own?.clears])).toEqual([[['height'], ['height']]])
+  expect(sent[0]).not.toHaveProperty('cells.height')
+  const view = work.settle()
+  expect(view).toMatchObject({ toSend: 0, toClear: 0, own: { untouched: 1 } })
+  expect(view.groups.refused.count).toBe(1)
+  expect(view.clears).toEqual({ count: 1, together: 1, ticked: 0, wiped: [] })
+  expect(work.lines('clears', 0, 9)).toMatchObject([
+    { row: 5, isTicked: false, cell: { path: 'height', now: { value: 2 } } },
+  ])
+})
+
+it('says why a deleted value stays', async () => {
+  const work = await back(await emptied(2, [0, 'kind'], [1, 'height']))
+  ask(work, ({ row }) =>
+    found('same', {
+      id: String(row),
+      notCleared: [
+        row === 4 ? { path: 'kind', why: 'required' } : { path: 'height', why: 'loaded' },
+      ],
     }),
   )
-  ask(work)
-  expect(work.settle()).toMatchObject({ left: 1, own: { emptied: 1, untouched: 2 } })
-  expect(work.leftCells(0, 9)).toMatchObject([{ row: 5, path: 'height', code: 'emptied' }])
+  expect(work.settle()).toMatchObject({ toSend: 0, left: 2, clears: { count: 0 } })
+  expect(work.leftCells(0, 9)).toMatchObject([
+    { row: 4, column: at('kind') + 1, path: 'kind', code: 'not_cleared_required' },
+    { row: 5, column: at('height') + 1, path: 'height', code: 'not_cleared_loaded' },
+  ])
+})
+
+it('deletes what has its own tick alone, whatever row or group is ticked', async () => {
+  const file = await edited(3, (rows) => {
+    for (const i of [0, 1, 2]) rows[i]?.splice(at('north.report'), 1, null)
+    rows[0]?.splice(at('height'), 1, 90)
+    return rows
+  })
+  const work = await back(file)
+  ask(work, ({ row }) =>
+    found('differs', {
+      ...{ id: String(row), cells: row === 4 ? [cell('height', 1, 90)] : [] },
+      clears: [gone('north.report', 'N', { changedSince: row === 6 })],
+    }),
+  )
+  expect(work.settle()).toMatchObject({ toSend: 1, toClear: 0, clears: { count: 3, together: 2 } })
+  expect(sentBy(work)).toEqual([
+    expect.not.objectContaining({ clears: expect.anything() as never }),
+  ])
+  for (const group of ['differs', 'approval', 'same'] as const) work.tick({ group }, true)
+  for (const index of [0, 1, 2]) work.tick({ index }, true)
+  expect(work.view().toClear).toBe(0)
+  // the box of all of them leaves out what somebody has changed since
+  const all = work.tick({ group: 'clears' }, true)
+  expect(all).toMatchObject({ toSend: 2, toClear: 2, clears: { ticked: 2 } })
+  expect(sentBy(work).map(({ row, clears }) => [row, clears])).toEqual([
+    ...[4, 5].map((row) => [row, ['north.report']]),
+  ])
+  const one = work.lines('clears', 0, 9)[2]
+  expect(one).toMatchObject({ row: 6, isTicked: false })
+  expect(work.tick({ index: one?.index ?? -1, path: 'north.report' }, true).toClear).toBe(3)
+  expect(work.tick({ group: 'clears' }, false)).toMatchObject({ toClear: 1, toSend: 2 })
+})
+
+it('asks for the yes of the main company where the full value is theirs', async () => {
+  const work = await back(await emptied(2, [0, 'height']))
+  ask(work, () => found('differs', { clears: [gone('height', 1, { approval: 'replace' })] }))
+  work.settle()
+  const view = work.tick({ group: 'clears' }, true)
+  expect(view).toMatchObject({ toSend: 1, toWrite: 0, toAsk: 1, toClear: 0 })
+  expect(sentBy(work)).toMatchObject([{ changes: {}, clears: ['height'] }])
+})
+
+it('warns of a column of which every value is deleted, where there were ten', async () => {
+  const wiped = async (count: number, left: readonly number[] = []): Promise<readonly string[]> => {
+    const rows = Array.from({ length: count }, (_, i) => i).filter((i) => !left.includes(i))
+    const work = await back(await emptied(count, ...rows.map((i) => [i, 'height'] as const)))
+    ask(work, ({ row }) => found('differs', { id: String(row), clears: [gone('height', row)] }))
+    return work.settle().clears.wiped
+  }
+  expect(await wiped(10)).toEqual(['height'])
+  expect(await wiped(9)).toEqual([])
+  expect(await wiped(12, [3])).toEqual([])
+  // once they are gone nothing is said any more
+  const work = await back(
+    await emptied(10, ...Array.from({ length: 10 }, (_, i) => [i, 'height'] as const)),
+  )
+  ask(work, ({ row }) => found('same', { id: String(row) }))
+  expect(work.settle().clears).toEqual({ count: 0, together: 0, ticked: 0, wiped: [] })
+})
+
+it('a value the person saw otherwise is not deleted by the tick it had', async () => {
+  const work = await back(await emptied(2, [0, 'height']))
+  const answer =
+    (now: number): (() => object) =>
+    () =>
+      found('differs', { clears: [gone('height', now)] })
+  ask(work, answer(1))
+  work.settle()
+  expect(work.tick({ group: 'clears' }, true).toClear).toBe(1)
+  ask(work, answer(1))
+  expect(work.settle().toClear).toBe(1)
+  ask(work, answer(8))
+  expect(work.settle().toClear).toBe(0)
+})
+
+it('deletes no value without a tick, whatever else is pressed', async () => {
+  let seed = 11
+  const random = (most: number): number => {
+    seed = (seed * 48_271) % 2_147_483_647
+    return seed % most
+  }
+  const FIELDS = ['height', 'north.report', 'kind'] as const
+  const GROUPS = ['differs', 'approval', 'former', 'lost', 'same', 'clears', 'elsewhere'] as const
+  let deleted = 0
+  for (let world = 0; world < 60; world += 1) {
+    const file = await edited(6, (rows) => {
+      for (const row of rows)
+        for (const path of FIELDS) {
+          const luck = random(4)
+          if (luck < 2) row.splice(at(path), 1, luck === 0 ? null : path === 'kind' ? 'Pine' : 70)
+        }
+      return rows
+    })
+    const work = await back(file)
+    ask(work, ({ row, own }) => {
+      const since = (): object => ({
+        ...{ changedSince: random(4) === 0, approval: random(3) === 0 ? 'replace' : null },
+      })
+      const clears = own?.clears ?? []
+      return found('differs', {
+        ...{ id: String(row), formerKey: random(5) === 0 ? 'F-1 / T-X' : null },
+        cells: (own?.touched ?? [])
+          .filter((path) => !clears.includes(path))
+          .map((path) => cell(path, 1, 70, since())),
+        clears: clears.map((path) => gone(path, 1, since())),
+      })
+    })
+    work.settle()
+    for (let press = 0; press < 8; press += 1) {
+      const [on, which] = [random(3) > 0, random(3)]
+      if (which === 0) work.tick({ group: GROUPS[random(7)] ?? 'differs' }, on)
+      else if (which === 1) work.tick({ index: random(6) }, on)
+      else work.tick({ index: random(6), path: FIELDS[random(3)] ?? 'height' }, on)
+    }
+    const shown = work
+      .lines('clears', 0, 99)
+      .flatMap(({ row, cell: { path }, isTicked }) => (isTicked ? [`${String(row)} ${path}`] : []))
+    const sent = sentBy(work)
+    const told = sent.flatMap(({ row, clears = [] }) =>
+      clears.map((path) => `${String(row)} ${path}`),
+    )
+    expect(told.toSorted()).toEqual(shown.toSorted())
+    // nothing else of a request empties a place
+    expect(JSON.stringify(sent.map(({ changes }) => changes))).not.toContain('null')
+    deleted += told.length
+  }
+  expect(deleted).toBeGreaterThan(20)
 })
 
 it('lets a cell come unticked where nobody can say that it was touched', async () => {
@@ -223,17 +388,12 @@ it('loses no touched cell without a word, whatever the person does', async () =>
     })
     const work = await back(file)
     const told = new Set<string>()
-    const rowOfMark = new Map<number, string>()
-    for (const { row, own } of ask(work)) {
+    for (const { own } of ask(work)) {
       const of = (own?.mark ?? '').replace('MARK-', '')
-      rowOfMark.set(row, of)
       for (const path of own?.touched ?? []) told.add(`${of} ${path}`)
     }
     work.settle()
-    for (const { row, path, code } of work.leftCells(0, 99)) {
-      expect(code).toBe('emptied')
-      told.add(`${rowOfMark.get(row) ?? ''} ${path}`)
-    }
+    expect(work.leftCells(0, 99)).toEqual([])
     expect([...told].toSorted()).toEqual([...touched].toSorted())
   }
 })
@@ -532,11 +692,10 @@ it('asks about a cell an earlier upload of the file has changed, and ticks it on
   expect(touched?.own?.again).toBeUndefined()
 })
 
-it('says nothing of an empty cell the file had filled before but that it stays', async () => {
-  const empty = await edited(2, (rows) => rows)
-  const work = await back(empty, [], [], SETUP, { 'MARK-0': ['tree', 'height'] })
+it('sends the old number of the file as no question which record the row is', async () => {
+  const file = await edited(2, (rows) => rows)
+  const work = await back(file, [], [], SETUP, { 'MARK-0': ['tree', 'height'] })
   const [one] = ask(work)
-  // the old number of the file is no question which record the row is
   expect(one?.own).toMatchObject({ touched: ['tree', 'height'], again: ['tree', 'height'] })
   expect(one?.own?.empty).toBeUndefined()
   expect(work.settle().groups.renumbered.count).toBe(0)
@@ -558,11 +717,11 @@ it('takes a copied row for the record an earlier upload has opened, with all its
   expect(one?.own?.empty).toContain('height')
   const settled = work.settle()
   expect(settled.groups.copied.count).toBe(0)
-  expect(settled).toMatchObject({ toSend: 1, own: { emptied: 1 } })
+  expect(settled).toMatchObject({ toSend: 1, clears: { count: 1, ticked: 0 } })
   // where nothing stands by now, nothing is said of the empty cell
   const other = await back(file)
   ask(other, () => found('same', { fromFile: true }))
-  expect(other.settle()).toMatchObject({ toSend: 0, own: { emptied: 0 } })
+  expect(other.settle()).toMatchObject({ toSend: 0, clears: { count: 0 } })
 })
 
 it('writes no row without a mark over a record an earlier upload of the file has changed or opened', async () => {

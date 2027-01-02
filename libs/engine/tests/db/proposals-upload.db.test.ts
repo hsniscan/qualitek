@@ -663,6 +663,74 @@ describe('a file that was taken out of the table and comes back (decision 0035 Â
     expect(await againFor(here.sub, row.mark)).toBeUndefined()
     expect(await here.open()).toEqual(['stamp: A -> B'])
   })
+  /** The crate with these values deleted in the file. */
+  const deleted = (
+    who: Writer,
+    id: string,
+    clears: readonly string[],
+  ): Promise<CompareAnswer | undefined> =>
+    db.write(here.at, who, async (tx, writer) => {
+      const own = { mark: await markOf(id), touched: clears, clears }
+      const rows = [{ row: 1, as: null, cells: { crate_no: { value: id } }, own }]
+      const file = { importId: 'crates', runId: null, opens: [], standIn: {}, rows, ...knows }
+      const of = { ...file, fileSource: SOURCE }
+      const parts = { importingAccess, mayReplace, operationOf: operationOfRun, openMark }
+      const answer = await compareRows(tx, writer, { type: 'crate', file: of }, parts)
+      if (!answer.ok) throw new Error(answer.code)
+      return answer.rows[0]
+    })
+  const clearing = async (
+    who: Writer,
+    id: string,
+    clears: readonly string[],
+  ): Promise<Response> => {
+    const run = await here.up.open(who, 'crates', undefined, SOURCE)
+    const { version } = await here.dataOf(id)
+    const rows = [{ ...filed(id, {}, { version }), clears }]
+    return replyOf(await here.up.send(who, run, 1, rows, { last: true, ...knows }))
+  }
+  it('a deleted value that is theirs to replace alone is asked for, and stands until the yes', async () => {
+    const id = await here.crate({ stamp: 'A' })
+    expect(await deleted(here.sub, id, ['stamp'])).toMatchObject({
+      ...{ is: 'differs', cells: [], stands: [] },
+      clears: [{ path: 'stamp', now: { value: 'A' }, approval: 'replace' }],
+    })
+    expect(await clearing(here.sub, id, ['stamp'])).toMatchObject({ proposed: 1, written: [] })
+    expect(await here.open()).toEqual(['stamp: A -> null'])
+    expect(await here.dataOf(id)).toMatchObject({ stamp: 'A' })
+    // it waits already: nothing is asked once more
+    const again = await deleted(here.sub, id, ['stamp'])
+    expect(again).toMatchObject({ is: 'differs', waits: ['stamp'] })
+    expect(again).not.toHaveProperty('clears')
+    // who may replace it deletes it
+    expect(await deleted(here.main, id, ['stamp'])).toMatchObject({
+      clears: [{ path: 'stamp', approval: null }],
+    })
+    expect(await clearing(here.main, id, ['stamp'])).toMatchObject({ proposed: 0 })
+    expect(await here.dataOf(id)).not.toHaveProperty('stamp')
+  })
+  it('a deleted value takes the place of what waits there, and says so first', async () => {
+    const id = await here.crate({ stamp: 'A' })
+    await sent(here.sub, id, { stamp: 'B' })
+    expect(await deleted(here.sub, id, ['stamp'])).toMatchObject({
+      clears: [{ path: 'stamp', now: { value: 'A' }, waited: { asked: { value: 'B' }, by: null } }],
+    })
+    await clearing(here.sub, id, ['stamp'])
+    expect(await here.open()).toEqual(['stamp: A -> null'])
+  })
+  it('a result that was uploaded is deleted by nobody', async () => {
+    const id = await here.crate({ gathered: { outcome: 'blue' } })
+    for (const who of [here.main, here.sub]) {
+      const answer = await deleted(who, id, ['outcome'])
+      expect(answer).toMatchObject({ notCleared: [{ path: 'outcome', why: 'loaded' }] })
+      expect(answer).not.toHaveProperty('clears')
+      expect((await clearing(who, id, ['outcome'])).refused).toMatchObject([
+        { id, code: 'validation_failed', fields: [{ path: 'outcome' }] },
+      ])
+    }
+    expect(await here.dataOf(id)).toMatchObject({ outcome: 'blue' })
+    expect(await here.open()).toEqual([])
+  })
   it('says nothing of a place where nothing stood: an empty cell takes back nothing (240)', async () => {
     const id = await here.crate()
     const mark = await markOf(id)

@@ -12,6 +12,13 @@ const buttonOf = (toWrite: number, toAsk: number, toTakeBack: number): string =>
   })
 
 describe('the button', () => {
+  it('says how many values are deleted', () => {
+    const compared = { toWrite: 2, toAsk: 1, toTakeBack: 1, toClear: 5 }
+    const state = { compared, then: null } as unknown as State
+    expect(writeText(state, { t, locale: 'tr' })).toBe(
+      '2 kaydı yaz, 1 değeri onaya gönder, 5 değeri sil, 1 öneriyi geri çek',
+    )
+  })
   it.each([
     [2, 4, 3, '2 kaydı yaz, 4 değeri onaya gönder, 3 öneriyi geri çek'],
     [2, 4, 0, '2 kaydı yaz, 4 değeri onaya gönder'],

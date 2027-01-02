@@ -38,6 +38,7 @@ import {
   numberText,
   canBeTicked,
   canRenumber,
+  cleared,
   groupOf,
   GROUPS,
   isAlone,
@@ -239,6 +240,8 @@ export type LeftCode =
   | 'number_kept'
   /** Of a list of links, which an upload only adds to: this one was taken out in the file, and stays. */
   | 'taken_out'
+  /** Deleted in the file, and it stays: a part of the number, and so on. */
+  | `not_cleared_${NotClearedWhy}`
   | AsideCode
 export interface LeftCell {
   /** As Excel counts them, both from 1. */
@@ -248,6 +251,7 @@ export interface LeftCell {
   readonly code: LeftCode
   readonly text: string
 }
+type NotClearedWhy = NonNullable<CompareAnswer['notCleared']>[number]['why']
 /** A field new records need and the file leaves empty; asked once for all of them. */
 export interface RequiredAsked {
   readonly path: string
@@ -345,6 +349,16 @@ export interface ComparedView {
   readonly since: number
   /** Cells whose red text names more than is linked in its place: ticked by themselves as well. */
   readonly drops: number
+  /**
+   * Values that were deleted in the file, none of them ticked at first. `together`: those the box of them all stands
+   * for; `wiped`: columns of which every value is deleted, which may be a mistake.
+   */
+  readonly clears: {
+    readonly count: number
+    readonly together: number
+    readonly ticked: number
+    readonly wiped: readonly string[]
+  }
   readonly left: number
   /** Cells of what is ticked that are written as the text they are, and shown red. */
   readonly red: number
@@ -361,6 +375,8 @@ export interface ComparedView {
   /** Values that are ticked and wait for a yes then, and proposals that are taken back. */
   readonly toAsk: number
   readonly toTakeBack: number
+  /** Values that are ticked and deleted at once. */
+  readonly toClear: number
   /** Records of the group `differs` of which something is written at once. */
   readonly atOnce: number
   /** Cells, each told in a list of its own. */
@@ -388,7 +404,7 @@ export interface RowView {
 }
 export const LINE_PARTS = [
   ...(['changed', 'empty', 'approval', 'withdraws'] as const),
-  ...(['former', 'elsewhere', 'since', 'drops', 'lost', 'mixed'] as const),
+  ...(['former', 'elsewhere', 'since', 'drops', 'lost', 'mixed', 'clears'] as const),
 ] as const
 /** `changed` and `empty`: of `differs`, whether something stands there today. */
 export type LinePart = (typeof LINE_PARTS)[number]
@@ -411,7 +427,7 @@ export interface LineView {
 /** Rows whose number is another one than that of their record: one of them, or a whole group. */
 export type MovedPart = { readonly index: number } | { readonly group: MovedGroup }
 export type TickedPart =
-  | { readonly group: Group | 'approval'; readonly path?: string }
+  | { readonly group: Group | 'approval' | 'clears'; readonly path?: string }
   | { readonly index: number; readonly path?: string }
 export interface NextRequest {
   readonly text: string
@@ -421,6 +437,8 @@ export type RefusedRow = ChunkResponse['refused'][number] & { readonly key: read
 export interface WrittenView {
   readonly written: number
   readonly unchanged: number
+  /** Values that were deleted, by this window. */
+  readonly cleared: number
   /** Values that wait for a yes now. */
   readonly proposed: number
   /** Rows of which nothing else came: they are in no other number. */
@@ -540,11 +558,15 @@ const tickName = (of: string, path = ''): string => `${of} ${path}`
 const nothingWritten = (): {
   written: number
   unchanged: number
+  cleared: number
   proposed: number
   onlyAsked: number
   refused: RefusedRow[]
   refusedBesides: number
-} => ({ written: 0, unchanged: 0, proposed: 0, onlyAsked: 0, refused: [], refusedBesides: 0 })
+} => ({
+  ...{ written: 0, unchanged: 0, cleared: 0, proposed: 0, onlyAsked: 0 },
+  ...{ refused: [], refusedBesides: 0 },
+})
 
 export class SheetWork {
   readonly #open: typeof openWorkbook
@@ -1624,7 +1646,7 @@ export class SheetWork {
       const said = cellsAsked(cells, standIn)
       const row = JSON.stringify({
         ...{ row: number, as, cells: said },
-        own: this.#ownWork.sentWith(number),
+        own: this.#ownWork.sentWith(number, new Set(Object.keys(said))),
       })
       const named = [...(this.#opens?.opensOf(index) ?? []), ...this.#hostOf(index).opens()]
       const own = named.filter(({ id }) => !opens.has(id))
@@ -2024,7 +2046,10 @@ export class SheetWork {
     this.#ownWork.findMixed(
       this.#data.map(({ number }, index) => [number, this.#answers[index]] as const),
     )
-    for (const [index, old] of this.#before) this.#leaveTicks(index, old)
+    for (const [index, old] of this.#before) {
+      this.#leaveTicks(index, old)
+      this.#leaveClears(index, old)
+    }
     this.#isRecalling = true
     this.#recall()
     this.#isRecalling = false
@@ -2042,6 +2067,17 @@ export class SheetWork {
       for (const path of ['', ...this.#targets.map((target) => target.path)])
         this.#ticks.delete(tickName(String(index), path))
     return isCrossed
+  }
+  /** A deleted value is ticked as the person saw it: one that is another by now, or of another record, is not. */
+  #leaveClears(index: number, old: RowAnswer): void {
+    const answer = this.#answers[index]
+    if (answer?.is !== 'differs') return
+    const before = old.is === 'differs' && old.id === answer.id ? cleared(old) : []
+    for (const cell of cleared(answer)) {
+      if (before.some((was) => was.path === cell.path && isSameChange(was, cell))) continue
+      for (const path of this.#unitOf(answer, cell.path).paths)
+        this.#ticks.delete(tickName(String(index), path))
+    }
   }
   /**
    * What was ticked, and what was not, in the comparison before this one: of whole groups and columns as well, which
@@ -2123,7 +2159,9 @@ export class SheetWork {
       string,
       { group: DifferentGroup; path: string; count: number; empty: number; ticked: number }
     >()
-    let [since, drops] = [0, 0]
+    let [since, drops, toClear] = [0, 0, 0]
+    const clears = { count: 0, together: 0, ticked: 0 }
+    const clearedPaths = new Set<string>()
     const required = new Map<string, number>()
     const needs = (path: string): unknown => required.set(path, (required.get(path) ?? 0) + 1)
     const companies = new Set<string>()
@@ -2158,6 +2196,17 @@ export class SheetWork {
         withdraws += back.length
         toTakeBack += back.filter(({ path }) => this.#isPathTicked(index, answer, path)).length
         if (isTicked && !this.#writesNow(index, answer)) onlyAsked += 1
+        for (const cell of cleared(answer)) {
+          const isOn = this.#isCellTicked(index, group, cell)
+          clears.count += 1
+          clearedPaths.add(cell.path)
+          if (this.#goesWithAll(index, answer, cell.path)) {
+            clears.together += 1
+            if (isOn) clears.ticked += 1
+          }
+          if (isOn && cell.approval === null) toClear += 1
+          else if (isOn) toAsk += 1
+        }
       }
       if (
         answer.is === 'differs' &&
@@ -2203,6 +2252,10 @@ export class SheetWork {
       ...{ own: this.#ownWork.sum(), moved, notCopied: this.#notCopied() },
       ...{ already: this.#already.view(), bound: this.#bound() },
       ...{ groups, since, drops, left, red, refusals: sumsOf(refused) },
+      clears: {
+        ...clears,
+        wiped: this.#ownWork.wiped().filter((path) => clearedPaths.has(path)),
+      },
       many: asked.map(({ key, path, text, ids, rows, chosen, isUnsettled, of, companyText }) => ({
         ...{ key, path, text, ids, chosen, isUnsettled, count: rows.size },
         company:
@@ -2220,7 +2273,7 @@ export class SheetWork {
           : [{ path, count, given: this.#fills.get(path)?.text ?? null }]
       }),
       ...{ openings, sharing: this.#sharingView() },
-      ...{ toSend, toWrite: toSend - onlyAsked, toAsk, toTakeBack },
+      ...{ toSend, toWrite: toSend - onlyAsked, toAsk, toTakeBack, toClear },
       ...{ atOnce, withdraws, stands, waits },
       ticksLost: this.#areTicksLost,
     }
@@ -2288,6 +2341,15 @@ export class SheetWork {
         this.#link !== null && answer !== undefined && this.#groupOf(answer) === 'elsewhere'
       return [tickName(String(part.index), isWhole ? undefined : part.path)]
     }
+    // Nor is a value deleted that the person has not seen: one that is answered later is not ticked along.
+    if (part.group === 'clears')
+      return this.#answers.flatMap((answer, index) =>
+        answer?.is !== 'differs' || this.#isWaiting(index)
+          ? []
+          : cleared(answer).flatMap(({ path }) =>
+              this.#goesWithAll(index, answer, path) ? [tickName(String(index), path)] : [],
+            ),
+      )
     if (part.group !== 'elsewhere') return [tickName(part.group, part.path)]
     return this.#answers.flatMap((answer, index) =>
       answer?.is !== 'differs' || this.#groupOf(answer) !== 'elsewhere'
@@ -2299,6 +2361,14 @@ export class SheetWork {
   }
   #unitOf(answer: Answer<'differs'>, path: string): Unit {
     return unitOf(answer, path, this.#together.get(path))
+  }
+  /** Whether the box of all deleted values stands for this one: nothing it is ticked with is asked about by itself. */
+  #goesWithAll(index: number, answer: Answer<'differs'>, path: string): boolean {
+    return this.#unitOf(answer, path).cells.every((one) =>
+      one.clears === true
+        ? !one.changedSince && !this.#ownWork.isMixedColumn(one.path)
+        : !isAlone(one) && !this.#isMixed(index, one.path),
+    )
   }
   /** What is taken back with something the row sends; where it sends nothing, nothing is. */
   #backOf(answer: Answer<'differs'>): NonNullable<Answer<'differs'>['withdraws']> {
@@ -2312,7 +2382,7 @@ export class SheetWork {
   /** Whether the record gets a value without anybody's yes. */
   #writesNow(index: number, answer: Answer<'differs'>): boolean {
     const group = this.#groupOf(answer)
-    return writable(answer.cells).some(
+    return [...writable(answer.cells), ...cleared(answer)].some(
       (cell) => cell.approval === null && this.#isCellTicked(index, group, cell),
     )
   }
@@ -2322,10 +2392,15 @@ export class SheetWork {
     paths: readonly string[] = [],
     ticks: Ticks = this.#ticks,
   ): boolean | undefined {
-    const names = [String(index), ...(group === null ? [] : [group])].flatMap((of) => [
-      tickName(of),
-      ...paths.map((path) => tickName(of, path)),
-    ])
+    return this.#lastOf(
+      [String(index), ...(group === null ? [] : [group])].flatMap((of) => [
+        tickName(of),
+        ...paths.map((path) => tickName(of, path)),
+      ]),
+      ticks,
+    )
+  }
+  #lastOf(names: readonly string[], ticks: Ticks): boolean | undefined {
     return names
       .flatMap((name) => ticks.get(name) ?? [])
       .reduce<{ isTicked?: boolean; turn: number }>(
@@ -2360,7 +2435,12 @@ export class SheetWork {
     const unit: Unit =
       answer?.is === 'differs'
         ? this.#unitOf(answer, cell.path)
-        : { paths: [cell.path], cells: [cell as TickCell] }
+        : { paths: [cell.path], cells: [cell] }
+    // No tick of a row or of a group deletes a value: only that of the value itself does.
+    if (unit.cells.some(({ clears }) => clears === true)) {
+      const names = unit.paths.map((path) => tickName(String(index), path))
+      return this.#lastOf(names, ticks) ?? false
+    }
     const isByItself = unit.cells.some((one) => isAlone(one) || this.#isMixed(index, one.path))
     const of = group === 'differs' ? kindOf(unit) : group
     // What the person has just said it is they need not say once more, in an upload that goes on either.
@@ -2557,14 +2637,14 @@ export class SheetWork {
     for (const [index, answer] of this.#answers.entries()) {
       if (answer?.is !== 'differs' || this.#isWaiting(index)) continue
       const group = this.#groupOf(answer)
-      for (const cell of part === 'withdraws' ? this.#asLines(answer) : writable(answer.cells)) {
+      for (const cell of this.#linesOf(part, answer)) {
         const isOfDiffers = group !== 'former' && group !== 'elsewhere' && group !== 'lost'
         const filled = cell.wasEmpty ? 'empty' : 'changed'
         const own = isOfDiffers ? (cell.approval === null ? filled : 'approval') : group
         const isMixed = this.#isMixed(index, cell.path)
         const byItself = isAlone(cell) ? 'drops' : isMixed ? 'mixed' : null
         const alone = cell.changedSince ? 'since' : byItself
-        if (part !== 'withdraws' && (alone ?? own) !== part) continue
+        if (part !== 'withdraws' && part !== 'clears' && (alone ?? own) !== part) continue
         at += 1
         if (at <= from) continue
         if (found.length === count) return found
@@ -2587,7 +2667,9 @@ export class SheetWork {
     }
     return found
   }
-  #asLines(answer: Answer<'differs'>): readonly LineView['cell'][] {
+  #linesOf(part: LinePart, answer: Answer<'differs'>): readonly LineView['cell'][] {
+    if (part === 'clears') return cleared(answer)
+    if (part !== 'withdraws') return writable(answer.cells)
     return this.#backOf(answer).map((one) => ({
       ...one,
       ...{ wasEmpty: one.now === null, changedSince: false, approval: null },
@@ -2755,7 +2837,12 @@ export class SheetWork {
         text: numberText(key),
       }))
     })
-    return [...ofFile, ...aside, ...stays]
+    const notCleared = answer === undefined || answer.is === 'own' ? [] : (answer.notCleared ?? [])
+    const deleted = notCleared.map(({ path, why }): LeftCell => {
+      const column = this.#map().mapping.indexOf(path) + 1
+      return { ...{ row, column, path }, code: `not_cleared_${why}`, text: '' }
+    })
+    return [...ofFile, ...aside, ...stays, ...deleted]
   }
 
   // ------------------------------------------------------------------------- the file of what is not written
@@ -2912,7 +2999,8 @@ export class SheetWork {
       return this.#writtenView()
     }
     const byRow = new Map(this.#writing.map((index) => [this.#data[index]?.number, index]))
-    const there = new Set([...written.map(({ id }) => id), ...unchanged])
+    const isWritten = new Set(written.map(({ id }) => id))
+    const there = new Set([...isWritten, ...unchanged])
     const no = new Set(refused.map(({ id }) => id))
     for (const index of this.#writing) {
       const own = this.#answers[index]
@@ -2922,6 +3010,10 @@ export class SheetWork {
       const isOnlyAsked = !there.has(id) && own?.is === 'differs' && !this.#writesNow(index, own)
       if (isOnlyAsked) this.#written.onlyAsked += 1
       if (isOnlyAsked || there.has(id)) this.#taken.add(index)
+      if (own?.is === 'differs' && isWritten.has(id))
+        this.#written.cleared += cleared(own).filter(
+          (cell) => cell.approval === null && this.#isCellTicked(index, this.#groupOf(own), cell),
+        ).length
     }
     this.#written.proposed += answer.proposed
     this.#at += this.#writing.length
@@ -2981,24 +3073,32 @@ export class SheetWork {
     const texts = this.#redOf(index)
     const withTexts = Object.keys(texts).length === 0 ? {} : { texts }
     if (answer?.is === 'differs') {
-      const ticked = tickable(answer)
-        .filter((cell) => this.#isCellTicked(index, this.#groupOf(answer), cell))
-        .flatMap(({ path, now, next, drops }) => {
-          if (!('value' in next)) return []
-          const text = drops !== undefined && now !== null && 'text' in now ? now.text : undefined
-          return spotValue(path, next.value as Value, false, text)
-        })
+      const chosen = tickable(answer).filter((cell) =>
+        this.#isCellTicked(index, this.#groupOf(answer), cell),
+      )
+      const ticked = chosen.flatMap(({ path, now, next, drops }) => {
+        if (next === null || !('value' in next)) return []
+        const text = drops !== undefined && now !== null && 'text' in now ? now.text : undefined
+        return spotValue(path, next.value as Value, false, text)
+      })
       // Left out, what waits would be taken back with the rest of what is decided together.
       const waiting = new Set(answer.waits)
       const again = this.#cells(index).flatMap(({ column: { path }, cell }) =>
         waiting.has(path) && cell.kind === 'value' ? spotValue(path, cell.value, false) : [],
       )
       const cells = [...ticked, ...again]
+      const clears = [
+        ...chosen.flatMap((cell) => (cell.clears === true ? [cell.path] : [])),
+        ...[...waiting].filter((path) => this.#ownWork.isCleared(row, path)),
+      ]
       const { id, version } = answer
       const changes = changesOf(cells)
       return {
-        row: { op: 'update', id, type: recordType, version, row, changes, ...withTexts },
-        count: cells.length + Object.keys(texts).length,
+        row: {
+          ...{ op: 'update', id, type: recordType, version, row, changes, ...withTexts },
+          ...(clears.length === 0 ? {} : { clears }),
+        },
+        count: cells.length + clears.length + Object.keys(texts).length,
       }
     }
     if (answer?.is !== 'new' && answer?.is !== 'binned')

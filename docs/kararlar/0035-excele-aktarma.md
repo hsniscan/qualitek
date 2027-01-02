@@ -229,7 +229,6 @@ clears?: readonly string[]
 - **Kesilmiş metin:** özeti artık yalnız "kesilmiş" der, kalan metni katmaz (`saidBy`). Kişi metni kısaltsa da hücre tanınır, yüklenmez ve "Yazılmayanlar"da nedeniyle durur; kopyadan açılan kayda da yarım metin girmez. Hâlâ sınır boyundaki metne dokunulup dokunulmadığı bilinemez; bu yüzden bütün kesilmiş hücrelerin sayısı özette hep söylenir.
 - "Size sorulan hücreler" üç nedeni satır satır yazar: aktarıldıktan sonra değişmiş, değişip değişmediği bilinmiyor, dosyada dokunulup dokunulmadığı bilinmiyor.
 - Karışmış sütunda boşaltılan hücrenin eski değeri bilinmez, yer değiştirmiş olabileceği varsayılır: fazla sorabilir, eksik sormaz.
-- Boşaltılan hücre 6-6d'ye kadar yazılmaz, sayısı ve yeri söylenir.
 - Kişinin yazamadığı sütun (proje yöneticisinde NDT oranı) kopyadan açılan kayda da girmez; değeri programın kuralı verir.
 - **İzsiz satır** (gizli sütun olmadan yapıştırılan) numarasıyla eşleşir. Numarası dosyadaki başka bir satırınkiyle aynıysa, o satıra dokunulmamış olsa da, hücreler karşılaştırılır: farklıysa ikisi de yazılmaz (`key_twice`), aynıysa biri atlanır. Bu yüzden numarası uyabilecek dokunulmamış satırlar da okunur ve sorulur (`isQuiet`); ekranda ayrıca söylenmezler. Eklenen satırların sayısı özette yazar.
 - **Programda olmayan izometriye geçen ya da kopyalanan satır:** açılacak izometri ve spool, satırın ne olduğu sorulurken de listede kalır; firma gibi değerlerini satırın bütün hücrelerinden alır (`#shown`).
@@ -261,6 +260,12 @@ clears?: readonly string[]
 - **Sunucu:** neyin boşaltılamayacağını ve boşaltmanın hangi değişikliğe çevrileceğini yalnız `records/import/clears.ts` söyler (`whyNotCleared`, `withCleared`); karşılaştırma ile parça ikisi de onu sorar. Yazıcı aynıdır, geri alma ve geçmiş olağan yoldan gelir.
 - Yerde bekleyen bir öneri varsa boşaltma onun yerine geçer (`GivenValue.isCleared`); olağan boş hücre eskisi gibi hiçbir şey demez (240). Yalnız kırmızı metni boşaltmak bekleyen öneriye dokunmaz.
 - `isOfRule`: alanı bir kural yazıyor; ekran "istenmiyorsa 0 yazın" der.
+- **Ekran:** silinen hücreyi `own-work.ts` bulur (`#clears`, `isCleared`) ve `own.clears` ile gönderir; numaranın parçası gönderilmez, düzeltme önerisiyle değer taşınan hücre silinmiş sayılmaz. Liste `OwnPart.tsx` içinde `ClearedValues`tır: alan, programdaki değer, not (arada değişmiş, onaya gider, kuralın alanı).
+- **İşaret:** bir değeri yalnız kendi işareti siler. Satırın, sütunun ya da başka bir grubun toplu işareti ona uymaz (`#isCellTicked`). Başlıktaki kutu o anda listede duran değerleri tek tek işaretler; aktarıldıktan sonra değişmiş ve "yer değiştirmiş görünen" sütundaki değerleri dışarıda bırakır. Sonradan gelen ya da yeniden sorulunca başka çıkan değer işaretsizdir.
+- **Birlikte karar verilen alanlarda** (VT sonucu, tarihi) silme ile değişiklik tek işarettir; içinde silme varsa işaretsiz gelir.
+- **Uyarı:** bir sütunun dosyadaki bütün değerleri silinmişse ve en az 10 taneyse listede söylenir.
+- **Özet:** düğme "3 kaydı yaz, 2 değeri sil" der; onaya giden silme "onaya gönder" sayısındadır. Bitişte "2 değer silindi" yazar. Başka pencerede sürdürülen yüklemede bu sayı yalnız o pencerenin sildikleridir; sunucu silinen değeri ayrıca saymaz.
+- Silinemeyen değer nedeniyle "Yazılmayan hücreler" listesinde ve "Yazılmayanlar" dosyasındadır; programda da boşsa hiçbir şey söylenmez.
 
 ## Kabul ölçütleri
 

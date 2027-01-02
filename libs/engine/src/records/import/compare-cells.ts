@@ -467,7 +467,10 @@ export function compareCells(
       .map((cell) => ({ ...cell, ...waitedAt(cell) }))
       .sort((a, b) => order.indexOf(a.path) - order.indexOf(b.path)),
     locked: locked.filter((path) => !taken.has(path)),
-    stands: stands.map(({ place: path, now, next }) => ({ path, now, next })),
+    // one that was deleted is told in `notCleared`
+    stands: stands.flatMap(({ place: path, now, next }) =>
+      wasCleared.has(path) ? [] : [{ path, now, next }],
+    ),
     withdraws,
     kept: [...kept, ...leftTexts.map(({ place: path, text }) => ({ path, text }))],
     texts: Object.fromEntries(Object.entries(texts).filter(([path]) => !taken.has(path))),

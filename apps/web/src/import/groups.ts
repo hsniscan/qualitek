@@ -6,6 +6,10 @@ export type Answer<Is extends CompareAnswer['is']> = Extract<CompareAnswer, { re
 export type ChangedCell = Answer<'differs'>['cells'][number] & {
   /** Of a file taken out of this table: whether it was touched is not known (own-work.ts). */
   readonly isTouchUnknown?: true
+  /** Of such a file as well: the value was deleted in it, and `next` is null (decision 0035 §6). */
+  readonly clears?: true
+  /** And a rule may fill it in again. */
+  readonly isOfRule?: true | undefined
 }
 
 /**
@@ -86,14 +90,18 @@ export type WaitedBy = NonNullable<ChangedCell['waited']>['by']
  * A cell the person ticks. `asked`: what their side waits for there, which is taken back as the file says what stands
  * there (decision 0034 §7); nothing of the record changes by it.
  */
-export type TickCell = ReturnType<typeof writable>[number] & {
+export type TickCell = ChangedCell & {
   readonly asked?: Side
   readonly by?: WaitedBy
 }
 
+/** Values that were deleted in the file and stand in the program. */
+export const cleared = ({ clears = [] }: Differs): readonly TickCell[] =>
+  clears.map((one) => ({ ...one, next: null, wasEmpty: false, clears: true }))
+
 /** What the next request would say of the row, with what it only takes back. */
 export function tickable(answer: Differs): readonly TickCell[] {
-  const cells = writable(answer.cells)
+  const cells: readonly TickCell[] = [...writable(answer.cells), ...cleared(answer)]
   const { withdraws = [] } = answer
   if (withdraws.length === 0) return cells
   const back = withdraws.flatMap(({ path, now, asked, by, next }): readonly TickCell[] =>
@@ -170,10 +178,10 @@ export function groupOf(answer: RowAnswer, owner: string | undefined): Group {
 
 /**
  * Never ticked along with others: this upload wrote it and somebody changed it since, or numbers that stand there as a
- * text would be gone with it. The person agrees to each by itself.
+ * text would be gone with it, or the value itself is. The person agrees to each by itself.
  */
-export const isAlone = ({ changedSince, drops }: ChangedCell): boolean =>
-  changedSince || drops !== undefined
+export const isAlone = ({ changedSince, drops, clears }: ChangedCell): boolean =>
+  changedSince || drops !== undefined || clears === true
 
 /** The person says what these rows are, and ticks nothing. */
 export type MovedGroup = 'renumbered' | 'copied' | 'taken'

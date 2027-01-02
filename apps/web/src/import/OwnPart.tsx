@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import type { Translate } from '../messages.ts'
 import { dayText } from '../grid/cell-value.ts'
-import { TickAll, type ListProps } from './ComparedStep.tsx'
+import { LineTable, TickAll, type ListProps } from './ComparedStep.tsx'
 import { numberText, type MovedGroup } from './groups.ts'
 import type { MovedSaid, OwnSum } from './own-work.ts'
 import { inOne, NumberCell, Part } from './parts.tsx'
@@ -29,7 +29,6 @@ export function OwnSummary(props: SumProps): ReactElement {
       {notCopied.length === 0 ? null : (
         <p>{t('import_not_copied', { names: notCopied.map(nameOf).join('; ') })}</p>
       )}
-      {own.emptied === 0 ? null : <p>{t('import_own_emptied', { n: n(own.emptied) })}</p>}
       {own.cut === 0 ? null : <p>{t('import_own_cut', { n: n(own.cut) })}</p>}
       {own.isScattered ? <p className="import-open">{t('import_own_scattered')}</p> : null}
       {own.mixed.map(({ path, count, isRight }) => (
@@ -178,6 +177,35 @@ export function MovedRows(
             ) : null}
           </span>,
         ]}
+      />
+    </Part>
+  )
+}
+
+/** Values the person deleted in the file (§6): only those that are ticked go from the program too. */
+export function ClearedValues(props: ListProps): ReactElement | null {
+  const { t, locale, session, compared, nameOf } = props
+  const { count, together, ticked, wiped } = compared.clears
+  if (count === 0) return null
+  const title = t('import_clears', { n: countText(count, locale) })
+  const all = (
+    <TickAll
+      label={t('import_tick_all')}
+      {...{ count: together, ticked }}
+      onTick={(isTicked) => void session.tick({ group: 'clears' }, isTicked)}
+    />
+  )
+  return (
+    <Part title={title}>
+      <p className="paste-help">{t('import_clears_help')}</p>
+      {wiped.map((path) => (
+        <p key={path} className="import-open">
+          {t('import_clears_wiped', { name: nameOf(path) })}
+        </p>
+      ))}
+      <LineTable
+        {...{ ...props, count, label: title, part: 'clears' }}
+        {...(together === 0 ? {} : { all })}
       />
     </Part>
   )

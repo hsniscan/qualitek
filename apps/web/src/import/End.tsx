@@ -201,6 +201,9 @@ function FirstDone({ t, locale, n, state }: EndProps): ReactElement | null {
             : [{ n: besides.refused, text: t('import_n_not_opened'), isWrong: true }]),
         ]}
       />
+      {(written?.cleared ?? 0) === 0 ? null : (
+        <p>{t('import_cleared', { n: n(written?.cleared ?? 0) })}</p>
+      )}
       {(run?.texts ?? 0) === 0 ? null : <p>{t('import_red_after', { n: n(run?.texts ?? 0) })}</p>}
     </>
   )
