@@ -147,6 +147,7 @@ const pending = z.object({
   clashes: z.number(),
   trouble: z.nullable(trouble),
   isTouched: z.optional(z.literal(true)),
+  isOverAsked: z.optional(z.literal(true)),
   draft: z.optional(
     z.object({
       place: z.number(),
@@ -183,7 +184,6 @@ const forStorage = (one: Pending): object => ({
   ...{ tries: undefined, faults: undefined, notBefore: undefined },
   // A page that is loaded again reads its rows again.
   isRowOlder: undefined,
-  isOverAsked: undefined,
 })
 
 const lookFrom = ({ parts, isChosen, ...name }: z.infer<typeof look>): Lookup => ({
@@ -228,13 +228,16 @@ const headingFrom = ({
 function fromStorage(raw: unknown): readonly Pending[] | null {
   const read = pending.safeParse(raw)
   if (!read.success) return null
-  const { isTouched, trouble: said, cells, draft, empties, number, ...one } = read.data
+  const { isTouched, trouble: said, cells, draft, empties, number, ...rest } = read.data
+  const { isOverAsked, ...one } = rest
   // Only a new row may have nothing in it but what waits beside it.
   if (cells.length === 0 && draft === undefined) return null
   const next = {
     // It was sent, and the page went before the answer.
     ...{ ...one, tries: one.phase === 'sent' ? 1 : 0, faults: 0, notBefore: 0 },
     ...(number === undefined ? {} : { number }),
+    // Without it what is typed there stands there already, and would go without a word: it takes back what waits.
+    ...(isOverAsked === undefined ? {} : { isOverAsked }),
     ...(draft === undefined ? {} : { draft: draftFrom(draft) }),
     ...(empties === undefined ? {} : { empties }),
     cells: cells.map(({ value: typed, look: name, links, isChange, edit, ...cell }) => ({

@@ -71,6 +71,7 @@ type Whole =
   | OfApproval
   | 'bound'
   | 'accepted'
+  | 'withdrawal'
   | 'box_open'
   | 'none'
   | OfRules
@@ -259,6 +260,7 @@ export function noticeText(
         return placedAt(say(code), [])
       case 'bound':
       case 'accepted':
+      case 'withdrawal':
       case 'box_open':
         return say(code)
       case 'none':

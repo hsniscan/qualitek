@@ -1,4 +1,4 @@
-import { cellText, cellView, type CellContext } from '../cell-value.ts'
+import { cellText, cellView, rawValue, type CellContext } from '../cell-value.ts'
 import { tooMany } from '../cell-use.ts'
 import { labelText } from '../../ui/show.ts'
 import { rowName } from '../row-name.ts'
@@ -31,7 +31,7 @@ import {
   type CellOptions,
   type ChosenName,
 } from './cell-names.ts'
-import type { Waits } from './asked.ts'
+import { isOutrun, type Waits } from './asked.ts'
 import { openIn, type CellRule } from './cell-rule.ts'
 import { isToldOf, plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import { editText } from './edit-text.ts'
@@ -485,19 +485,33 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   const waitsText: CellWrites['waitsText'] = ({ type, unit, list, label, name }, waits) => {
     // It has no row here, and no heading over it.
     const plain = { path: 'value', label, name, type, unit, list }
-    const values = waits.map(({ value }) => {
-      const view = cellView({ ...NOBODY, id: '', values: { value } }, plain, context)
-      return cellText(view, context) ?? context.t('proposals_empty')
-    })
-    const all = [...new Set(values)].join(context.t('list_separator'))
-    return context.t('proposals_waits', { value: all })
+    const textOf = (all: readonly Waits[]): string => {
+      const values = all.map(({ value }) => {
+        const view = cellView({ ...NOBODY, id: '', values: { value } }, plain, context)
+        return cellText(view, context) ?? context.t('proposals_empty')
+      })
+      return [...new Set(values)].join(context.t('list_separator'))
+    }
+    const [open, outrun] = [
+      waits.filter(({ isChanged }) => !isChanged),
+      waits.filter(({ isChanged }) => isChanged),
+    ]
+    return [
+      ...(open.length === 0 ? [] : [context.t('proposals_waits', { value: textOf(open) })]),
+      ...(outrun.length === 0 ? [] : [context.t('proposals_outrun', { value: textOf(outrun) })]),
+    ].join('. ')
   }
-  const waitingIn = (record: string, seen: WritesSeen): ReadonlyMap<string, string> | undefined => {
-    const all = seen.waitsIn(record)
+  /** What the person has written there since has outrun it as well, whenever the page has read that it waits. */
+  const waitsOn = (row: GridRow, column: GridColumn, all: readonly Waits[]): readonly Waits[] =>
+    all.map((one) => ({ ...one, isChanged: isOutrun(one, rawValue(row, column)) }))
+  const waitingIn = (row: GridRow, seen: WritesSeen): ReadonlyMap<string, string> | undefined => {
+    const all = seen.waitsIn(row.id)
     if (all.size === 0) return undefined
     const told = columns.flatMap((column) => {
       const here = all.get(column.path)
-      return here === undefined ? [] : [[column.path, waitsText(column, here)] as const]
+      return here === undefined
+        ? []
+        : [[column.path, waitsText(column, waitsOn(row, column, here))] as const]
     })
     return told.length === 0 ? undefined : new Map(told)
   }
@@ -534,7 +548,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
         )
       : []
     const signs = [...marked, ...changed, ...undone, ...undoing]
-    const waits = waitingIn(read.id, seen)
+    const waits = waitingIn(known, seen)
     if (known === read && !isGone && drawn.length + signs.length === 0 && waits === undefined)
       return { over: null, made: '', values: null }
     const isValue = ({ value }: DrawnCell): boolean => value !== undefined
@@ -1110,7 +1124,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       }
       return 'done'
     },
-    waitsAt: (row, { path }) => store.seen().waitsIn(row.id).get(path) ?? [],
+    waitsAt: (row, column) =>
+      waitsOn(asRead(row), column, store.seen().waitsIn(row.id).get(column.path) ?? []),
     waitsText,
     shownAs: (column, value) => {
       const spot = spotOf(column)

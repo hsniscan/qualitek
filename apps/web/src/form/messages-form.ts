@@ -74,6 +74,14 @@ export const formTr = {
   mark_other: 'Şimdi kayıtta: {value}',
   mark_other_end: 'şimdi kayıtta {value}',
 
+  waits: 'Onay bekliyor: {value}',
+  waits_outrun: 'Değer değişti, onaylanamaz: {value}',
+  told_title: '{name}: değişiklikleriniz',
+  told_written: 'Kaydedildi:',
+  told_asked: 'Onaya gönderildi, kayıtta henüz eski değer duruyor. Ana firma onaylayınca yazılır:',
+  told_waited: 'Zaten onay bekliyordu, yeniden gönderilmedi:',
+  told_close: 'Kapat',
+
   lock_changed:
     'Bu form siz yazarken değişti. Yazdıklarınız yukarıda; pencereyi kapatıp yeniden açın.',
   lock_changed_empty: 'Bu form değişti. Pencereyi kapatıp yeniden açın.',
@@ -168,6 +176,15 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
   option_undone: 'The option you chose was taken back.',
   mark_other: 'In the record now: {value}',
   mark_other_end: 'in the record now {value}',
+
+  waits: 'Waiting for approval: {value}',
+  waits_outrun: 'The value has changed, this cannot be approved: {value}',
+  told_title: '{name}: your changes',
+  told_written: 'Saved:',
+  told_asked:
+    'Sent for approval; the old value still stands in the record. Written once the main contractor approves:',
+  told_waited: 'Waiting for approval already, not sent again:',
+  told_close: 'Close',
 
   lock_changed:
     'This form changed while you were typing. What you typed is above; close the window and open it again.',

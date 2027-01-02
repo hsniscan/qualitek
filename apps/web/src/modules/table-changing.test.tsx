@@ -7,6 +7,7 @@ import '../grid/row-menu/RowMenu.tsx'
 import { layOutGrids } from '../grid/test-support.tsx'
 import { valueAt, withValueAt } from '../grid/write/cell-spot.ts'
 import { at, go, openShell, withMenu } from '../shell/test-support.ts'
+import { waits } from '../proposals/test-proposals.ts'
 import { menuModule, named, PROJECT_1 } from '../test/fixtures.ts'
 import { TARIFF } from '../test/form-fixtures.ts'
 import {
@@ -222,6 +223,113 @@ const escape = (): void => {
     dialog()?.dispatchEvent(new Event('cancel', { cancelable: true }))
   })
 }
+
+describe('a value that only somebody else may replace (decision 242)', () => {
+  const COUNTS = `GET ${RECORDS}/proposals/count`
+  const LIST = `POST ${RECORDS}/proposals/list`
+  const WITHDRAW = `POST ${RECORDS}/proposals/withdraw`
+  const counts = (open: number): Handler =>
+    ok({
+      toDecide: { values: 0, records: 0 },
+      own: { open, accepted: 0, rejected: 0, withdrawn: 0 },
+      stamp: 'first',
+    })
+  const listed = (...proposals: readonly object[]): Handler =>
+    ok({ proposals, fields: {}, lists: {}, hasMore: false, stamp: 'first' })
+  const mine = (value: string, more: object = {}): object =>
+    waits('p1', 'tariff-1', {
+      ...{ path: 'note', before: 'Eski not', value, canDecide: false, canWithdraw: true },
+      ...more,
+    })
+  /** The note waits, and the rest is written. */
+  const asking = (
+    { routes, one, record }: ReturnType<typeof server>,
+    isMixed: boolean,
+  ): Record<string, Handler> => ({
+    ...routes,
+    [COUNTS]: counts(0),
+    [LIST]: listed(),
+    [WITHDRAW]: ok({ withdrawn: ['p1'], skipped: [] }),
+    [UPDATE]: (body) => {
+      const { changes } = body as { readonly changes: Values }
+      if (isMixed) {
+        one.version += 1
+        one.values = withValueAt(
+          one.values,
+          { field: 'rates.percent', item: 'road' },
+          valueAt(changes, { field: 'rates.percent', item: 'road' }),
+        )
+      }
+      return ok({
+        ...{ operationId: isMixed ? 'op-1' : null, record: record(), warnings: [] },
+        proposed: [{ id: 'p1', recordId: 'tariff-1', path: 'note', isNew: true }],
+      })(body)
+    },
+  })
+  const told = (): HTMLElement | undefined =>
+    all('dialog[open]').find((one) => one.querySelector('.form-told') !== null)
+
+  it('is sent to be approved with only what was typed, and the window says which is which', async () => {
+    const api = await open(asking(server(), true))
+    await openWindow()
+    typeInto(box('KR'), '90')
+    typeInto(box('Not'), 'Yeni not')
+    await save()
+    expect(api.calledWith(UPDATE)[0]?.body).toMatchObject({ proposes: true })
+    expect(changesIn(api)).toEqual([{ rates: { road: { percent: 90 } }, note: 'Yeni not' }])
+    expect(dialog()).toBeNull()
+    const text = told()?.textContent ?? ''
+    expect(text).toContain('T-1: değişiklikleriniz')
+    expect(text).toContain('Kaydedildi:KR: 90')
+    expect(text).toContain('Ana firma onaylayınca yazılır:Not: Yeni not')
+    // A press that was meant for "Kaydet" does not take it away.
+    await click(button('Kapat'))
+    expect(told()).toBeDefined()
+    await pass(HOLD_MS)
+    await click(button('Kapat'))
+    expect(told()).toBeUndefined()
+  })
+
+  it('says nothing of saving where nothing was saved, and is taken back with the keys', async () => {
+    const api = await open(asking(server(), false))
+    await openWindow()
+    typeInto(box('Not'), 'Yeni not')
+    await save()
+    expect(told()?.textContent).not.toContain('Kaydedildi')
+    await pass(HOLD_MS)
+    await click(button('Kapat'))
+    expect(status()).not.toContain('Kaydedildi')
+    expect(status()).toContain('ana firmanın onayına gönderildi')
+    await click(button('Geri al'))
+    await pass(1)
+    expect(api.calledWith(WITHDRAW)).toHaveLength(1)
+  })
+
+  it('that waits already stands under its box, and that it was outrun', async () => {
+    const { routes } = server()
+    await open({ ...routes, [COUNTS]: counts(1), [LIST]: listed(mine('Öneri')) })
+    await pass(500)
+    await openWindow()
+    expect(box('Not').value).toBe('Eski not')
+    expect(all('dialog .form-waits').map((one) => one.textContent)).toEqual([
+      'Onay bekliyor: Öneri',
+    ])
+    expect(describedBy(box('Not'))).toContain('Onay bekliyor: Öneri')
+  })
+
+  it('that was outrun says so there', async () => {
+    const { routes } = server()
+    await open({
+      ...{ ...routes, [COUNTS]: counts(1) },
+      [LIST]: listed(mine('Öneri', { before: 'Daha eski' })),
+    })
+    await pass(500)
+    await openWindow()
+    expect(all('dialog .form-waits').map((one) => one.textContent)).toEqual([
+      'Değer değişti, onaylanamaz: Öneri',
+    ])
+  })
+})
 
 describe('whom it is offered', () => {
   it('whoever may write one of its boxes in the row, between the card and its history', async () => {

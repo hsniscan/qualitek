@@ -1,3 +1,4 @@
+import { waits } from '../../proposals/test-proposals.ts'
 import { plainOf } from './cell-spot.ts'
 import type { WriteClient } from './write-store.ts'
 import { createServer, fieldsIn, type Rig } from './test-writes.ts'
@@ -8,6 +9,9 @@ export interface TestProposal {
   readonly id: string
   readonly record: string
   readonly value: string | null
+  /** What stood there; left out: 'ACC'. */
+  readonly before?: string | null
+  readonly isColleague?: true
   status: 'open' | 'withdrawn' | 'accepted' | 'rejected'
 }
 
@@ -19,6 +23,8 @@ export function askingServer(): {
   readonly proposals: TestProposal[]
   readonly open: (record: string) => TestProposal | undefined
   readonly decide: (record: string, isYes: boolean) => void
+  /** Somebody else of the same company asks for it: what waited there is taken back. */
+  readonly byColleague: (record: string, value: string) => void
 } {
   const server = createServer()
   const proposals: TestProposal[] = []
@@ -70,7 +76,7 @@ export function askingServer(): {
     }
     if (before?.value === size) return Promise.resolve(told(said(before.id, false)))
     end(before, 'withdrawn')
-    proposals.push({ id, record, value: size, status: 'open' })
+    proposals.push({ id, record, value: size, before: stands, status: 'open' })
     return Promise.resolve(told(said(id, true)))
   }
   return {
@@ -81,9 +87,26 @@ export function askingServer(): {
       if (isYes) server.byOther(record, { size: one.value })
       end(one, isYes ? 'accepted' : 'rejected')
     },
+    byColleague: (record, value) => {
+      end(open(record), 'withdrawn')
+      const id = `theirs ${String(proposals.length)}`
+      proposals.push({ id, record, value, isColleague: true, status: 'open' })
+    },
     client: {
       ...{ updateRecord, createRecord: server.create, revertOperation: server.revert },
       proposals: {
+        list: (_project, _type, { recordIds = [] }) => {
+          const found = proposals
+            .filter(({ record, status }) => status === 'open' && recordIds.includes(record))
+            .map(({ id, record, value, before = 'ACC', isColleague = false }) =>
+              waits(id, record, {
+                ...{ path: 'size', value, before, canDecide: false, canWithdraw: !isColleague },
+                isChanged: sizeOf(record) !== before,
+              }),
+            )
+          const data = { proposals: found, hasMore: false, fields: {}, lists: {}, stamp: '' }
+          return Promise.resolve({ ok: true, data })
+        },
         withdraw: (_project, _type, { ids }) => {
           const found = ids.flatMap((id) => proposals.find((one) => one.id === id) ?? [])
           const isBack = ({ status }: TestProposal): boolean =>

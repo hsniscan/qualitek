@@ -2,6 +2,7 @@ import { useCallback, useMemo, useSyncExternalStore, type ReactElement } from 'r
 import { useWayBack } from '../grid/write/back-to-table.ts'
 import type { Locale } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
+import { ChangeOutcome } from './ChangeOutcome.tsx'
 import type { ChangeRun } from './change-run.ts'
 import type { WindowLock } from './locked.ts'
 import { formText } from './messages-form.ts'
@@ -38,6 +39,7 @@ export function ChangeRecordDialog(props: ChangeRecordDialogProps): ReactElement
   // Its number was read as well.
   const name = lock === null || lock === 'changed' ? seen.name : ''
   const called = name === '' ? labelText(form.recordLabel, locale, '') : name
+  if (seen.stage === 'told') return <ChangeOutcome {...{ locale, form, run, seen, called }} />
   return (
     <RecordFormDialog
       {...{ locale, form, lock, onClose }}

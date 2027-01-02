@@ -116,6 +116,88 @@ const fieldsOf = ({ server }: Held): unknown => {
   return [day, size, material]
 }
 
+describe('what waits for a yes (decision 242)', () => {
+  const asked = (
+    one: Changing,
+    { operation = null, isNew = true }: { operation?: string | null; isNew?: boolean } = {},
+  ): ApiResult<WroteRecord> => ({
+    ok: true,
+    data: {
+      ...{ operationId: operation, record: dataOf(readOf(one, 'r1')), warnings: [] },
+      proposed: [{ id: 'p1', recordId: 'r1', path: 'size', isNew }],
+    },
+  })
+
+  it('is told beside what is saved, and the window goes once that is read', async () => {
+    const one = await changing()
+    one.server.byOther('r1', { day: 'D1' })
+    one.answers.push(asked(one, { operation: 'op' }))
+    await one.save({ day: 'D1', size: 'REJ' })
+    const { stage, told, isHeld } = one.run.seen()
+    expect([stage, isHeld]).toEqual(['told', true])
+    expect(told).toEqual({
+      written: [{ spot: SPOTS.day, value: 'D1' }],
+      asked: [{ spot: SPOTS.size, value: 'REJ' }],
+      waited: [],
+    })
+    expect(one.store.seen().waitsIn('r1').get('size')).toMatchObject([{ value: 'REJ' }])
+    // The window of before says that it goes, as after every save; nor do other rights take it away.
+    one.run.close()
+    one.run.renew(true)
+    await pass(HOLD_MS)
+    expect(one.run.seen().stage).toBe('told')
+    expect(one.told).toEqual([])
+    one.run.finish()
+    expect(one.told).toEqual(['closed'])
+  })
+
+  it('of which the answer was lost is asked for again as it was, and only once', async () => {
+    const one = await changing()
+    one.answers.push(...Array.from({ length: 30 }, () => LOST))
+    expect(await one.save({ size: 'REJ' })).toMatchObject({ ok: false, code: 'network_error' })
+    const before = new Set(one.sent.map(({ requestId }) => requestId))
+    one.answers.splice(0, one.answers.length, asked(one))
+    await one.save({ size: 'REJ' })
+    expect(new Set(one.sent.map(({ requestId }) => requestId))).toEqual(before)
+    expect(one.run.seen()).toMatchObject({ stage: 'told', told: { asked: [{ value: 'REJ' }] } })
+  })
+
+  it('and waited already is told as that', async () => {
+    const one = await changing()
+    one.answers.push(asked(one, { isNew: false }))
+    await one.save({ size: 'REJ' })
+    expect(one.run.seen().told).toMatchObject({ asked: [], waited: [{ value: 'REJ' }] })
+  })
+
+  it('what somebody else has written since is not taken for their own', async () => {
+    const one = await changing()
+    one.server.byOther('r1', { day: 'THEIRS' })
+    one.answers.push(asked(one))
+    await one.save({ size: 'REJ' })
+    expect(one.run.seen().was?.version).toBe(1)
+  })
+
+  it('is told to the queue when the page is left, and nobody is asked to read it', async () => {
+    const one = await changing()
+    await pass(HOLD_MS)
+    one.answers.push(asked(one))
+    one.press({ size: 'REJ' })
+    one.run.leave()
+    await pass(0)
+    expect(one.told).toEqual(['closed'])
+    expect(one.store.seen().told).toMatchObject({ code: 'asked' })
+  })
+
+  it('in the record is known while the window is open', async () => {
+    const one = await changing()
+    expect(one.run.seen().waits.size).toBe(0)
+    const waits = { id: 'p', path: 'size', value: 'REJ', isOwn: true, canDecide: false }
+    const found = { ...waits, isChanged: false, record: 'r1' }
+    one.store.sawWaiting(['r1'], [found], one.store.turn())
+    expect(one.run.seen().waits.get('size')).toMatchObject([{ value: 'REJ' }])
+  })
+})
+
 describe('reading it', () => {
   it('is what the server has, and not the row on screen', async () => {
     const { run } = await changing(({ server }) => {

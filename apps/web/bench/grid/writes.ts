@@ -83,7 +83,10 @@ export function trialWrites(
     {
       createRecord: () => Promise.reject(new Error('not here')),
       judgeDoubt: () => Promise.reject(new Error('not here')),
-      proposals: { withdraw: () => Promise.reject(new Error('not here')) },
+      proposals: {
+        withdraw: () => Promise.reject(new Error('not here')),
+        list: () => Promise.reject(new Error('not here')),
+      },
       revertOperation: () => Promise.reject(new Error('not here')),
       updateRecord: async (_project, _type, id, { version, changes }) => {
         await wait(TAKES_MS)

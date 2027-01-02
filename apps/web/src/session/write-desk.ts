@@ -104,7 +104,10 @@ export function createWriteDesk({ client, load }: WriteDeskOptions): WriteDesk {
     createRecord: (...asked) => client.createRecord(...asked),
     updateRecord: (...asked) => client.updateRecord(...asked),
     judgeDoubt: (...asked) => client.judgeDoubt(...asked),
-    proposals: { withdraw: (...asked) => client.proposals.withdraw(...asked) },
+    proposals: {
+      withdraw: (...asked) => client.proposals.withdraw(...asked),
+      list: (...asked) => client.proposals.list(...asked),
+    },
     revertOperation: (...asked) => client.revertOperation(...asked),
     resolve: (...asked) => inTurn(() => client.resolve(...asked)),
     options: (...asked) => inTurn(() => client.options(...asked)),

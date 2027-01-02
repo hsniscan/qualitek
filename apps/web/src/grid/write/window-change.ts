@@ -1,9 +1,11 @@
+import { pathOf } from '../marks/marks.ts'
+import { askedBy, askedStep, type Wrote } from './asked.ts'
 import type { Moved, MovedAt } from './bin.ts'
-import { plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
+import { plainOf, spotKey, valueAt, type CellSpot, type SpotValue } from './cell-spot.ts'
 import { inTables, withOwn, withRow } from './known-rows.ts'
 import { withOwnChange } from './own-changes.ts'
 import { gone } from './pending-fate.ts'
-import type { ReadRow } from './pending.ts'
+import { fresh, type Pending, type ReadRow } from './pending.ts'
 import { changedStep, withoutStep, type StepCell } from './steps.ts'
 import { settledBehind } from './undo-behind.ts'
 import type { UndoCode } from './undo-codes.ts'
@@ -37,7 +39,14 @@ export type Became =
       readonly over: number
       readonly cells: readonly StepCell[]
       readonly warnings: readonly WriteWarning[]
+      /** Only when some of it waits for a yes, or what waited was taken back: what the answer says, and what was sent. */
+      readonly asked?: Pick<Wrote, 'proposed' | 'withdrawn'> & {
+        readonly changes: readonly WindowChange[]
+      }
     }
+
+/** `text`: as the window writes it. */
+export type WindowChange = SpotValue & { readonly text?: string }
 
 /** With the same `request` it is said again, once more is known of it. */
 export interface ChangedInWindow extends Omit<Moved, 'operation'> {
@@ -54,8 +63,10 @@ function rowsAfter(
   { view, turn, end }: Pick<MovedAt, 'turn' | 'end'> & { readonly view: string },
 ): WriteState {
   const row = rowFrom(became.row, view)
-  const { over, cells } = became
-  const isExact = row.version <= over + 1
+  const { over, cells, operation, asked } = became
+  // Where all of it only waits the record is as it was: the next version is somebody else's.
+  const isOnlyAsked = operation === null && asked !== undefined
+  const isExact = row.version <= over + (isOnlyAsked ? 0 : 1)
   const known = settledBehind(state, row.id, row, { before: over, isExact })
   const mine = cells.flatMap(({ spot, value }) =>
     plainOf(valueAt(row.values, spot)) === value ? [spot] : [],
@@ -70,6 +81,24 @@ function rowsAfter(
         ? { ...known, rows: withRow(known.rows, { ...row, asked: turn }) }
         : read(known, row, turn, [...mine, ...waiting])
   return { ...seen, rows: inTables(seen.rows, { row, over, turn, end }, state.views) }
+}
+
+/** All that was sent, as if it had been typed into the cells: so it is asked for again. */
+const asPending = (
+  { record, view, name }: Pick<ChangedInWindow, 'record' | 'view' | 'name'>,
+  { over, cells }: Written,
+  changes: readonly WindowChange[],
+  { id, now }: Pick<MovedAt, 'id' | 'now'>,
+): Pending => {
+  const bases = new Map(cells.map((cell) => [spotKey(cell.spot), cell.bases]))
+  return {
+    ...{ ...fresh, id, kind: 'update', record, view, near: [], version: over, at: now },
+    ...(name === undefined ? {} : { number: name }),
+    ...{ phase: 'waiting', request: { id, version: over } },
+    cells: changes.map(({ spot, value, text = '' }) => ({
+      ...{ spot, value, text, bases: bases.get(spotKey(spot)) ?? [''] },
+    })),
+  }
 }
 
 export function changedInWindow(
@@ -109,13 +138,19 @@ export function changedInWindow(
         steps: withoutStep(state.steps, step.id),
       }
     case 'written': {
-      const { operation, row, over, cells, warnings } = became
+      const { operation, row, over, warnings, asked } = became
+      // What waits is not written: nothing that is said of the cells of a write is said of those.
+      const waiting = new Set((asked?.proposed ?? []).map(({ path }) => path))
+      const cells = became.cells.filter(({ spot }) => !waiting.has(pathOf(spot)))
+      const isOnlyAsked = operation === null && waiting.size > 0
       const plains = new Map(cells.map(({ spot, value }) => [spotKey(spot), value]))
       // Whoever stood in the window has seen it go; after that it is said.
       const isLate = state.steps.all.some((one) => one.id === step.id)
-      const seen = row === null ? state : rowsAfter(state, { ...became, row }, { view, turn, end })
-      return {
-        ...{ ...seen, savedAt: now, notice: isLate ? told() : null },
+      const seen =
+        row === null ? state : rowsAfter(state, { ...became, cells, row }, { view, turn, end })
+      const next: WriteState = {
+        ...{ ...seen, notice: isLate && !isOnlyAsked ? told() : null },
+        savedAt: isOnlyAsked ? state.savedAt : now,
         ...(row === null
           ? {
               queue: gone(seen.queue, record, 'record_gone'),
@@ -126,14 +161,23 @@ export function changedInWindow(
         ...(operation === null
           ? {}
           : {
-              saved: heard(operation, spotsOf(became)),
+              saved: heard(operation, spotsOf({ ...became, cells })),
               own: withOwnChange(state.own, { record, version: over + 1, plains }),
             }),
         steps:
-          operation === null
+          operation === null && !isOnlyAsked
             ? withoutStep(seen.steps, step.id)
-            : changedStep(seen.steps, { ...step, operation, cells }),
+            : changedStep(seen.steps, { ...step, operation, cells, isAsked: isOnlyAsked }),
       }
+      if (asked === undefined) return next
+      const wrote = { ...asked, operationId: operation, record: row }
+      const one = asPending(step, became, asked.changes, { id: step.id, now })
+      const stepped =
+        waiting.size === 0 ? next : { ...next, steps: askedStep(next.steps, one, wrote) }
+      if (isOld) return stepped
+      const said = askedBy(stepped, one, wrote, end)
+      // Nobody has read in the window that the rest was saved: both are said.
+      return operation !== null && isLate ? { ...said, notice: next.notice } : said
     }
   }
 }

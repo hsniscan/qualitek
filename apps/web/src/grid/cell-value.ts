@@ -80,8 +80,8 @@ function inPlace(value: unknown, place: number): unknown {
   return { items: item === undefined ? [] : [item], hasHidden: isHidden }
 }
 
-/** Follows the path through groups and links, down to what the cell shows. */
-function rawValue({ values }: GridRow, column: GridColumn): unknown {
+/** Follows the path through groups and links, down to what the cell shows; undefined: the row does not have it. */
+export function rawValue({ values }: GridRow, column: GridColumn): unknown {
   const group = groupOf(column)
   if (group !== null) {
     const item = column.path.split('.')[0] ?? ''

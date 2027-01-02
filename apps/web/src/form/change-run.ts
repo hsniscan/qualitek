@@ -10,9 +10,11 @@ import {
   type SpotValue,
 } from '../grid/write/cell-spot.ts'
 import type { StepCell } from '../grid/write/steps.ts'
-import type { Became } from '../grid/write/window-change.ts'
+import type { Waits } from '../grid/write/asked.ts'
+import type { Became, WindowChange } from '../grid/write/window-change.ts'
 import type { WriteStore } from '../grid/write/write-store.ts'
 import type { WriteView } from '../grid/write/write-state.ts'
+import { pathOf } from '../grid/marks/marks.ts'
 import { askPatiently } from '../modules/patience.ts'
 import { askSurely, lookAfter, type Outcome } from '../modules/sure-request.ts'
 import { createHold } from '../ui/hold.ts'
@@ -29,6 +31,8 @@ export interface ChangeSeen {
     | 'unread'
     | 'open'
     | 'sent'
+    /** Saved as far as it may be, and some of it waits for a yes: what became of which is to be read (`told`). */
+    | 'told'
     /** It is deleted, or closed to them: what they typed stays to be read, and nothing is saved any more. */
     | 'gone'
   /** As it was read last: what they change is changed in this. */
@@ -45,6 +49,10 @@ export interface ChangeSeen {
   readonly name: string
   /** The rights or the definition have changed since it was opened. */
   readonly isRenewed: boolean
+  /** What became of what was saved from it so far. */
+  readonly told: Told
+  /** What waits for a yes in the record, by the path of its field. */
+  readonly waits: ReadonlyMap<string, readonly Waits[]>
 }
 
 export type Saved =
@@ -52,7 +60,16 @@ export type Saved =
   | { readonly ok: false; readonly code: ErrorCode; readonly fields?: readonly RecordFieldError[] }
 
 /** What the window makes of a record: the cells that are to have another value. */
-export type ChangesIn = (record: ReadRecord) => readonly SpotValue[]
+export type ChangesIn = (record: ReadRecord) => readonly WindowChange[]
+
+/** What became of what they typed (decision 0034 §7). */
+export interface Told {
+  readonly written: readonly SpotValue[]
+  /** Sent to be approved. */
+  readonly asked: readonly SpotValue[]
+  /** The same waited there already, their own or a colleague's. */
+  readonly waited: readonly SpotValue[]
+}
 
 export interface ChangeRun {
   readonly subscribe: (listener: () => void) => () => void
@@ -72,8 +89,10 @@ export interface ChangeRun {
    * window has now, to be told from what was sent; null: some of it cannot be read, and so was never sent.
    */
   readonly typed: (isTyped: boolean, changes: ChangesIn | null) => void
-  /** They leave it. Not while it is on its way. */
+  /** They leave it. Not while it is on its way, nor before they have read what became of it. */
   readonly close: () => void
+  /** They have read that. */
+  readonly finish: () => void
   /** The page is taken away. What is on its way is told to the queue at once, and whatever comes of it as well. */
   readonly leave: () => void
 }
@@ -102,12 +121,13 @@ interface Request {
   readonly requestId: string
   /** The record it was typed over. */
   readonly over: ReadRecord
-  readonly changes: readonly SpotValue[]
+  readonly changes: readonly WindowChange[]
   /** Of the queue, before it was sent first. */
   readonly turn: number
 }
 
 const SAVED: Saved = { ok: true }
+const NOTHING_TOLD: Told = { written: [], asked: [], waited: [] }
 
 export function createChangeRun(options: ChangeOptions): ChangeRun {
   const { store, view, record, send, read, onSession, onEnd } = options
@@ -116,9 +136,11 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   /** Of the queue, when the window was opened: after the rights have changed its record is not named any more. */
   let openedAt = store.turn()
   const heldNow = (): ChangeSeen['held'] => store.seen().heldFrom(record)
+  const waitsNow = (): ChangeSeen['waits'] => store.seen().waitsIn(record)
   let seen: ChangeSeen = {
     ...{ stage: 'reading', record: null, was: null, held: heldNow() },
     ...{ isHeld: false, isUnsettled: false, name: options.name, isRenewed: false },
+    ...{ told: NOTHING_TOLD, waits: waitsNow() },
   }
   const named = (): { readonly name?: string } => (seen.name === '' ? {} : { name: seen.name })
   /** To be read anew once what is on its way is answered. */
@@ -218,8 +240,10 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   }
 
   const unlisten = store.subscribe(() => {
+    const waits = waitsNow()
+    if (!isSameWaits(waits, seen.waits)) change({ waits })
     const held = heldNow()
-    if (held === seen.held || seen.stage === 'sent' || seen.stage === 'gone') return
+    if (held === seen.held || isStill(seen.stage)) return
     change({ held })
     // What was typed into the row is saved now, or was left: the record is as it is after that.
     if (held === null || (held === 'unsaved' && seen.record === null)) void look()
@@ -227,7 +251,8 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   if (seen.held !== 'saving') void look()
 
   function renew(isLocked: boolean): void {
-    if (isOver || isLeft) return
+    // What they read by now is what they have typed themselves.
+    if (isOver || isLeft || seen.stage === 'told') return
     change({ isRenewed: true, ...(isLocked ? { name: '' } : {}) })
     const { stage, record: now, held } = seen
     if (stage === 'sent') isStale = true
@@ -293,15 +318,30 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
     return { ok: false, code }
   }
 
+  /** What was sent, by what the answer says of it. */
+  const partsOf = (
+    { changes }: Request,
+    { operationId, proposed = [] }: Pick<WroteRecord, 'operationId' | 'proposed'>,
+  ): Told => {
+    const isNew = new Map(proposed.map((one) => [one.path, one.isNew]))
+    const as = (is: boolean | undefined): readonly SpotValue[] =>
+      changes.filter(({ spot }) => isNew.get(pathOf(spot)) === is)
+    // Without an operation the rest of it stood there already.
+    return {
+      written: operationId === null ? [] : as(undefined),
+      asked: as(true),
+      waited: as(false),
+    }
+  }
   const cellsOf = ({ changes, over }: Request): readonly StepCell[] =>
     changes.map(({ spot, value }) => ({
       ...{ spot, value: plainOf(value), bases: [plainOf(valueAt(over.values, spot))] },
     }))
   /** It is saved: the record is as they made it, and perhaps somebody else has been there since. */
-  function wrote(
-    { operationId: operation, record: now, warnings }: WroteRecord,
-    mine: Request,
-  ): void {
+  function wrote(answer: WroteRecord, mine: Request): void {
+    const { operationId: operation, record: now, warnings, proposed = [], withdrawn = [] } = answer
+    const isAsked = proposed.length + withdrawn.length > 0
+    const parts = partsOf(mine, answer)
     const { version } = mine.over
     tell(mine, {
       is: 'written',
@@ -310,11 +350,24 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
       over: version,
       cells: cellsOf(mine),
       warnings,
+      ...(isAsked ? { asked: { proposed, withdrawn, changes: mine.changes } } : {}),
     })
     lost = null
+    const { told } = seen
+    change({
+      told: {
+        written: [...told.written, ...parts.written],
+        asked: [...told.asked, ...parts.asked],
+        waited: [...told.waited, ...parts.waited],
+      },
+    })
     if (now === null) return
-    const own = { ...mine.over, values: withCells(mine) }
-    const isAlone = now.version <= version + 1
+    const own = {
+      ...mine.over,
+      values: withCells(mine.over, isAsked ? parts.written : mine.changes),
+    }
+    // Nothing was written: the next version is somebody else's.
+    const isAlone = now.version <= version + (isAsked && operation === null ? 0 : 1)
     change({ isUnsettled: false, record: now, was: isAlone ? null : own })
   }
 
@@ -371,6 +424,19 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
     }
     return saved
   }
+  /** What waits for a yes stands in no record: the window would send it once more. */
+  const unasked = (changes: readonly WindowChange[]): readonly WindowChange[] => {
+    const { asked, waited } = seen.told
+    const waits = [...asked, ...waited]
+    return changes.filter((one) => !waits.some((other) => isSameChange([one], [other])))
+  }
+  /** That some of it was not written is to be read before the window goes. */
+  function done(): Saved {
+    const { asked, waited } = seen.told
+    if (isLeft || asked.length + waited.length === 0) end()
+    else turnTo({ stage: 'told' })
+    return SAVED
+  }
   async function saveNow(changes: ChangesIn): Promise<Saved> {
     const { stage, record: over } = seen
     if (isOver || stage !== 'open' || over === null || heldNow() !== null)
@@ -383,7 +449,7 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
       if (!settled.ok) return settled
       // What they have typed since is still to be saved: over what is there now, if nobody else has been there.
       const { record: now, was } = seen
-      const isLeftOver = now !== null && was !== null && changes(now).length > 0
+      const isLeftOver = now !== null && was !== null && unasked(changes(now)).length > 0
       if (isLeftOver) {
         // Of another request than the one that was done: that one stays the last thing they did.
         if (isLeft) return stays('version_conflict', { ...before, requestId: newId() })
@@ -392,19 +458,15 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
       }
     }
     const { record: base } = seen
-    const left = base === null ? [] : changes(base)
-    if (base === null || left.length === 0) {
-      end()
-      return SAVED
-    }
+    const left = base === null ? [] : unasked(changes(base))
+    if (base === null || left.length === 0) return done()
     const mine = { requestId: newId(), over: base, changes: left, turn: store.turn() }
     const settled = await settle(mine, false)
-    if (settled.ok) end()
-    return settled
+    return settled.ok ? done() : settled
   }
 
   function close(): void {
-    if (isOver || seen.stage === 'sent') return
+    if (isOver || seen.stage === 'sent' || seen.stage === 'told') return
     if (lost !== null) {
       tellUnsure(lost)
       rows = 'older'
@@ -432,8 +494,13 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
       changesNow = changes
     },
     close,
+    finish: end,
     leave: () => {
       if (isOver || isLeft) return
+      if (seen.stage === 'told') {
+        end()
+        return
+      }
       if (seen.stage === 'sent') {
         isLeft = true
         // Whoever comes back before the answer finds it as the last thing they did.
@@ -456,8 +523,14 @@ const isSameChange = (one: readonly SpotValue[], other: readonly SpotValue[]): b
     other.some((its) => spotKey(its.spot) === spotKey(spot) && isSameValue(its.value, value)),
   )
 
+const isSameWaits = (one: ChangeSeen['waits'], other: ChangeSeen['waits']): boolean =>
+  JSON.stringify([...one]) === JSON.stringify([...other])
+/** What was typed into the row before says nothing to it any more. */
+const isStill = (stage: ChangeSeen['stage']): boolean =>
+  stage === 'sent' || stage === 'gone' || stage === 'told'
+
 /** The record as this person has made it. */
-function withCells({ over, changes }: Request): ReadRecord['values'] {
+function withCells(over: ReadRecord, changes: readonly SpotValue[]): ReadRecord['values'] {
   return changes.reduce<ReadRecord['values']>(
     (values, { spot, value }) => ({ ...withValueAt(values, spot, value) }),
     over.values,

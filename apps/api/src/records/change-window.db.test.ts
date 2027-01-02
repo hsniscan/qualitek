@@ -46,7 +46,14 @@ beforeAll(async () => {
         set document = jsonb_set(document, $2::text[], 'false') where project_id = $1`,
     [place.projectId, ['option_lists', list, 'items', String(at), 'active']],
   ]
-  await asOwner(harness().db, [outOfUse('parcel_shapes', 1), outOfUse('parcel_ways', 1)])
+  // And what stands in one field only another role replaces (decision 0034 §7).
+  const replaced: readonly [string, readonly unknown[]] = [
+    `update definition_version
+        set document = jsonb_set(document, '{record_types,tariff,fields,extra_fee,replace_by}', '["project_manager"]')
+      where project_id = $1`,
+    [place.projectId],
+  ]
+  await asOwner(harness().db, [outOfUse('parcel_shapes', 1), outOfUse('parcel_ways', 1), replaced])
   one = await newMember(app, harness().db, place, { roleKeys: ['parcels_admin'] })
   other = await newMember(app, harness().db, place, { roleKeys: ['parcels_admin'] })
 })
@@ -114,14 +121,19 @@ async function open(who = one): Promise<Window> {
       const { id, version: over } = record
       const [asked, changes] = [store.turn(), changesOf(cells)]
       const answer = await page.updateRecord(place.projectId, TARIFF, id, {
-        ...{ requestId, person: user.id, columns, version: over, changes },
+        ...{ requestId, person: user.id, columns, version: over, changes, proposes: true },
       })
       if (answer.ok) {
         const { operationId: operation, record: row, warnings } = answer.data
+        const { proposed = [], withdrawn = [] } = answer.data
         const steps = cells.map(({ spot, value }) => ({
           ...{ spot, value: plainOf(value), bases: [plainOf(valueAt(record.values, spot))] },
         }))
-        const written = { is: 'written', operation, row, over, warnings, cells: steps } as const
+        const isAsked = proposed.length + withdrawn.length > 0
+        const written = {
+          ...({ is: 'written', operation, row, over, warnings, cells: steps } as const),
+          ...(isAsked ? { asked: { proposed, withdrawn, changes: cells } } : {}),
+        }
         store.changed({ view, record: id, request: requestId, became: written }, asked)
       }
       return { requestId, changes, answer }
@@ -216,4 +228,32 @@ it('deleted by somebody else nothing is written, and that is said', async () => 
   await dataOf(page.deleteRecord(place.projectId, TARIFF, before.id, asked))
   const { code } = refusalOf(await window.save(before, { width_min: '8' }))
   expect(code).toBe('record_deleted')
+})
+
+it('what only another role may replace waits, the rest is written, and "Undo" takes both back (decision 242)', async () => {
+  const id = await tariff()
+  await asOwner(harness().db, [
+    [`update record set data = data || '{"extra_fee": 5}'::jsonb where id = $1`, [id]],
+  ])
+  const { page } = one
+  const window = await open()
+  const typed = { extra_fee: '9', width_min: '8' }
+  const { answer, changes } = await window.save(await read(id), typed)
+  expect(changes).toEqual({ extra_fee: 9, width_min: 8 })
+  expect(answer.ok && answer.data.proposed).toMatchObject([{ path: 'extra_fee', isNew: true }])
+  const waiting = async (): Promise<readonly unknown[]> => {
+    const asked = { status: 'open', recordIds: [id] } as const
+    const { proposals } = await dataOf(page.proposals.list(place.projectId, TARIFF, asked))
+    return proposals.map(({ path, value, before }) => [path, value, before])
+  }
+  expect(await waiting()).toEqual([['extra_fee', 9, 5]])
+  expect(await valuesOf(id)).toMatchObject({ extra_fee: 5, width_min: 8 })
+  // what is not changed in the window is not sent, or this would take it back
+  const { changes: others } = await window.save(await read(id), { note: 'new' })
+  expect(others).toEqual({ note: 'new' })
+  expect(await waiting()).toHaveLength(1)
+  await undo(window)
+  await undo(window)
+  expect(await waiting()).toEqual([])
+  expect(await valuesOf(id)).toMatchObject({ extra_fee: 5, width_min: 6, note: 'as it was' })
 })

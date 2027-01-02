@@ -65,6 +65,23 @@ function Marked({
   )
 }
 
+/** What waits there for a yes (decision 0034 §7). */
+function Waiting({
+  id,
+  text,
+  end,
+}: {
+  readonly id: string
+  readonly text: string | null
+  readonly end?: string
+}): ReactElement | null {
+  return text === null ? null : (
+    <p id={id} className="form-waits">
+      {end === undefined ? text : `${end}: ${text}`}
+    </p>
+  )
+}
+
 /** Its name, and beside it whether it is needed and what helps. */
 function Name({
   id,
@@ -104,6 +121,7 @@ function controlOf(
 ): Pick<ControlProps, 'locale' | 'field' | 'entry' | 'readOnly' | 'onEntry' | 'onLeave'> & {
   readonly problem: string | null
   readonly mark: Mark | null
+  readonly waits: string | null
   /** `lackId`, if this is one of those values. */
   readonly lacks: string | null
 } {
@@ -112,6 +130,7 @@ function controlOf(
   return {
     ...{ locale, field, entry: state.draft[key], readOnly: state.isLocked },
     mark: state.markOf(field),
+    waits: state.waitsOf(field),
     problem: code === null ? null : problemText(code, field.rule, locale),
     lacks: state.form.oneOf.includes(field.path) ? lackId : null,
     onEntry: (entry) => {
@@ -148,7 +167,7 @@ function RangeBlock({
         locale={locale}
       />
       <div className="form-range">
-        {ends.map(({ word, problem, mark, lacks, id: endId, ...control }) => (
+        {ends.map(({ word, problem, mark, waits, lacks, id: endId, ...control }) => (
           <div key={endId} className="form-end">
             <label id={partId(endId, 'word')} htmlFor={endId} className="form-side">
               {word}
@@ -162,6 +181,7 @@ function RangeBlock({
                 help === undefined ? null : partId(id, 'help'),
                 problem === null ? null : partId(endId, 'wrong'),
                 mark === null ? null : partId(endId, 'mark'),
+                waits === null ? null : partId(endId, 'waits'),
                 isReversed ? partId(id, 'wrong') : null,
                 lacks,
               )}
@@ -187,6 +207,9 @@ function RangeBlock({
           />
         ),
       )}
+      {ends.map(({ waits, word, id: endId }) => (
+        <Waiting key={endId} id={partId(endId, 'waits')} text={waits} end={capital(word, locale)} />
+      ))}
       {isReversed ? (
         <Wrong id={partId(id, 'wrong')}>{formText(locale, 'range_reversed')}</Wrong>
       ) : null}
@@ -211,7 +234,7 @@ function NumberCell({
 }: InSection & { readonly field: FormField; readonly help: string | null }): ReactElement {
   const id = useId()
   const { locale } = shared
-  const { problem, mark, lacks, ...control } = controlOf(shared, field)
+  const { problem, mark, waits, lacks, ...control } = controlOf(shared, field)
   const own = help === null && field.help !== undefined ? partId(id, 'help') : null
   return (
     <div>
@@ -230,12 +253,14 @@ function NumberCell({
           own ?? help,
           problem === null ? null : partId(id, 'wrong'),
           mark === null ? null : partId(id, 'mark'),
+          waits === null ? null : partId(id, 'waits'),
           lacks,
         )}
         invalid={problem !== null || lacks !== null}
       />
       {problem === null ? null : <Wrong id={partId(id, 'wrong')}>{problem}</Wrong>}
       {mark === null ? null : <Marked id={partId(id, 'mark')} {...{ mark, locale }} />}
+      <Waiting id={partId(id, 'waits')} text={waits} />
     </div>
   )
 }
@@ -293,7 +318,7 @@ function FieldBlock({
   const id = useId()
   const { locale } = shared
   const { kind, field } = block
-  const { problem, mark, lacks, ...control } = controlOf(shared, field)
+  const { problem, mark, waits, lacks, ...control } = controlOf(shared, field)
   const news = useOptionNews(field, control.entry, locale)
   const isEmpty = (control.entry ?? []).length === 0
   const help = kind === 'chips' ? chipsHelp(field, isEmpty, locale) : field.help
@@ -311,6 +336,7 @@ function FieldBlock({
       help === undefined ? null : partId(id, 'help'),
       problem === null ? null : partId(id, 'wrong'),
       mark === null ? null : partId(id, 'mark'),
+      waits === null ? null : partId(id, 'waits'),
       news === null ? null : partId(id, 'news'),
       lacks,
     ),
@@ -343,6 +369,7 @@ function FieldBlock({
       {kind === 'closed' ? <p className="form-help">{formText(locale, 'not_here')}</p> : null}
       {problem === null ? null : <Wrong id={partId(id, 'wrong')}>{problem}</Wrong>}
       {mark === null ? null : <Marked id={partId(id, 'mark')} {...{ mark, locale }} />}
+      <Waiting id={partId(id, 'waits')} text={waits} />
       {news === null ? null : (
         <p id={partId(id, 'news')} role="status" className="form-mark">
           {news}

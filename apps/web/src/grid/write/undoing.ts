@@ -26,6 +26,7 @@ import {
   isOfRecord,
   nextStep,
   onItsWay,
+  withoutStep,
   type Press,
   type Step,
   type Steps,
@@ -148,6 +149,11 @@ export function pressed(
   if (step.kind === 'bound' || step.kind === 'accepted')
     return {
       ...{ ...state, steps },
+      notice: failedNotice({ id, way, view }, { code: step.kind, cells: [] }),
+    }
+  if (step.kind === 'withdrawal')
+    return {
+      ...{ ...state, steps: withoutStep(steps, step.id) },
       notice: failedNotice({ id, way, view }, { code: step.kind, cells: [] }),
     }
   if (step.kind === 'rules') {

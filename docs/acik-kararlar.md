@@ -366,7 +366,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 239. **Düzeltilmiş dosya, bekleyen eski öneriyi kapatır** (2 Ocak 2027): taşeron programdaki değerin aynısını yeniden gönderirse orada bekleyen kendi önerisi kapanır; yazmadan önce "geri çekilecek önerileriniz" listesinde görür, işaretini kaldırabilir. Eski bir liste yeniden yüklenince de böyledir. (8-9)
 240. **Sonuç onay beklerken yalnız tarihi getiren ikinci dosya onu tamamlar** (2 Ocak 2027): tarih bekleyen sonuçla birlikte onaya gider, sonuç kapanmaz. Dosyada olmayan sütun "değişmesin" demektir. (8-9)
 241. **Onay listesinde "Hepsini seç" yalnız ekrana gelen değerleri seçer** (2 Ocak 2027): görülmeyen değer onaylanmaz. (8-9)
-242. **"Değiştir" penceresinde dolu VT'yi değiştirmek de onaya gider** (2 Ocak 2027): tablo ile aynı davranır. Ayrı küçük parça (8-9f).
+242. **"Değiştir" penceresinde dolu VT'yi değiştirmek de onaya gider** (2 Ocak 2027): tablo ile aynı davranır. Yapıldı (8-9f); weld'in satır menüsünde bugün "Değiştir" yoktur, ekleme formu olan türde görülür.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

@@ -46,8 +46,15 @@ beforeEach(() => {
   open = []
 })
 const said = (data: object): Response | Promise<Response> => ok(data)(undefined)
+const stood = (n: number): Partial<Proposal> => ({ before: `not ${String(n)}` })
 const mine = (id: string, n: number, more: Partial<Proposal> = {}): Proposal =>
-  waits(id, liftId(n), { canDecide: false, canWithdraw: true, value: 'öneri', ...more })
+  waits(id, liftId(n), {
+    canDecide: false,
+    canWithdraw: true,
+    value: 'öneri',
+    ...stood(n),
+    ...more,
+  })
 /** On which nobody writes a note over another without the yes of somebody. */
 const routes = (): Readonly<Record<string, Handler>> => ({
   [VIEW]: other(server, VIEW, (data) => ({

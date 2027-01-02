@@ -6,10 +6,17 @@ import type {
   RevertedOperation,
   WroteRecord,
 } from '../../api/records-client.ts'
-import type { Withdrawn } from '../../api/proposals-schema.ts'
+import { waitsOf } from '../../proposals/waits.ts'
 import { pathOf } from '../marks/marks.ts'
 import type { ProposalsClient } from '../../api/proposals-client.ts'
-import { takenBack, waitsIn, waitsRead, withdrawAnswered, type Waits } from './asked.ts'
+import {
+  takenBack,
+  waitsIn,
+  waitsRead,
+  withdrawAnswered,
+  type TakenBack,
+  type Waits,
+} from './asked.ts'
 import { approvalAnswered, approvalAsked, judgedNow, type Asked } from './approval.ts'
 import {
   foundDeleted,
@@ -67,6 +74,7 @@ import {
 import {
   begun,
   decide,
+  has,
   isOnItsWay,
   isTold,
   isUnderText,
@@ -356,7 +364,7 @@ export interface WriteStore {
 export type WriteClient = Pick<
   RecordsClient,
   'createRecord' | 'updateRecord' | 'judgeDoubt' | 'resolve' | 'options' | 'revertOperation'
-> & { readonly proposals: Pick<ProposalsClient, 'withdraw'> }
+> & { readonly proposals: Pick<ProposalsClient, 'withdraw' | 'list'> }
 export interface WriteStoreOptions {
   readonly client: WriteClient
   readonly person: string
@@ -565,6 +573,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     return row
   }
   const isAskedAt = ({ record, spot }: CellAt): boolean =>
+    state.queue.some(
+      (one) => one.isOverAsked === true && one.phase === 'sent' && has(one, record, spotKey(spot)),
+    ) ||
     waitsIn(state, record)
       .get(pathOf(spot))
       ?.some(({ isOwn }) => isOwn) === true
@@ -832,6 +843,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   async function send(one: Pending, mine: number): Promise<void> {
     inFlight = [...inFlight.filter(({ id }) => id !== one.id), one]
     const result = await answerTo(() => ask(one))
+    const isAskedAgain =
+      result.ok && result.data.replayed === true && (result.data.proposed ?? []).length > 0
     inFlight = inFlight.filter(({ id }) => id !== one.id)
     if (isEnded()) return
     // Not there: left meanwhile, with all the others. What was typed since has waited for the way.
@@ -840,13 +853,15 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const at = { now: clock.now(), turn: mine, end: nextTurn() }
       change(answered(state, now, fateOf(result), at))
     }
+    // It says what was asked for then, whatever has become of that since.
+    if (isAskedAgain) void readWaits(one)
     pump()
   }
 
   /** Nothing of it is in the record: it is no undoing of an operation. */
   async function sendBack(one: Pending, ids: readonly string[], mine: number): Promise<void> {
     const type = state.views.get(one.view)?.type
-    const result = await answerTo(() => withdrawn(type, ids))
+    const answer = await withdrawn(type, one.record, ids)
     inFlight = inFlight.filter(({ id }) => id !== one.id)
     if (isEnded()) return
     const now = state.queue.find(({ id }) => id === one.id)
@@ -854,17 +869,37 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     const step = state.steps.all.find(({ id }) => id === press?.step)
     if (now !== undefined && press !== undefined && step !== undefined) {
       const at = { now: clock.now(), turn: mine, end: nextTurn() }
-      change(withdrawAnswered(state, now, { press, step }, result, at))
+      change(withdrawAnswered(state, now, { press, step }, answer, at))
     } else if (now !== undefined)
       change({ ...state, queue: state.queue.filter((other) => other !== now) })
     pump()
   }
-  function withdrawn(
+  /** Of one that was replaced meanwhile the server says the same as of one that waited: what waits now is asked for. */
+  async function withdrawn(
     type: string | undefined,
+    record: string,
     ids: readonly string[],
-  ): Promise<ApiResult<Withdrawn>> {
-    if (type === undefined) throw new Error('something is taken back where nothing waits')
-    return client.proposals.withdraw(project, type, { person, ids })
+  ): Promise<TakenBack> {
+    const result = await answerTo(async () => {
+      if (type === undefined) throw new Error('something is taken back where nothing waits')
+      return client.proposals.withdraw(project, type, { person, ids })
+    })
+    const [end, asked] = [nextTurn(), nextTurn()]
+    if (type === undefined || !result.ok || result.data.withdrawn.length === 0)
+      return { result, found: null, end, turn: asked }
+    return { result, found: await waitingIn(type, record), end, turn: asked }
+  }
+  /** Of one record there are never more than one answer has (200); null: nobody could say. */
+  async function waitingIn(type: string, record: string): Promise<TakenBack['found']> {
+    const asked = { recordIds: [record], status: 'open' } as const
+    const now = await answerTo(() => client.proposals.list(project, type, asked))
+    return now.ok ? now.data.proposals : null
+  }
+  async function readWaits({ view, record }: Pending): Promise<void> {
+    const type = state.views.get(view)?.type
+    const asked = nextTurn()
+    const found = type === undefined ? null : await waitingIn(type, record)
+    if (found !== null && !isEnded()) change(waitsRead(state, [record], found.map(waitsOf), asked))
   }
 
   async function sendUndo(one: Pending, mine: number): Promise<void> {
@@ -1151,10 +1186,14 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       change(waitsRead(state, records, found, turn))
     },
     withdraw: untilEnd(({ view, ...asked }) => {
-      state = withView(view)
-      void answerTo(async () => withdrawn(view.type, [asked.id])).then((result) => {
+      // At once, and not with the answer: a press on "Undo" would go past it to what is older.
+      const step = newId()
+      const next = withView(view)
+      const steps = boundStep(next.steps, { id: step, view: view.id }, 'withdrawal')
+      change({ ...next, steps, notice: null, told: null })
+      void withdrawn(view.type, asked.record, [asked.id]).then((answer) => {
         if (isEnded()) return
-        change(takenBack(state, { ...asked, view: view.id }, result, nextTurn()))
+        change(takenBack(state, { ...asked, view: view.id, step }, answer, nextTurn()))
       })
     }),
     wake: () => {
