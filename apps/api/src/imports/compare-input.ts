@@ -16,6 +16,19 @@ const cell = z.union([
 ])
 
 const { records, values } = IMPORT_LIMITS.chunk
+/** As much as a cell of Excel holds: a mark somebody wrote over is one that is not known, and refuses no other row. */
+const MARK_MAX = 32_767
+const own = z.strictObject({
+  mark: z.string().max(MARK_MAX),
+  touched: z.array(name).max(values),
+  answer: z
+    .discriminatedUnion('do', [
+      z.strictObject({ do: z.literal('renumber') }),
+      z.strictObject({ do: z.literal('new') }),
+      z.strictObject({ do: z.literal('other'), id }),
+    ])
+    .optional(),
+})
 const sizeOf = (cells: CompareRequest['rows'][number]['cells']): number =>
   Object.values(cells).reduce(
     (n, one) => n + 1 + ('ref' in one ? Object.keys(one.chosen ?? {}).length : 0),
@@ -34,6 +47,7 @@ const compareSchema: z.ZodType<CompareRequest> = z
           row: z.int().min(1),
           as: id.nullable(),
           cells: z.record(name, cell),
+          own: own.optional(),
         }),
       )
       .min(1)

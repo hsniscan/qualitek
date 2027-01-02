@@ -108,7 +108,7 @@ async function compared(
       cells: Object.fromEntries(Object.entries(one).map(([path, value]) => [path, { value }])),
     })),
   }
-  const parts = { importingAccess, mayReplace, operationOf: operationOfRun }
+  const parts = { importingAccess, mayReplace, operationOf: operationOfRun, openMark: () => null }
   const answer = await db.write(at, who, (tx, writer) =>
     compareRows(tx, writer, { type: 'crate', file }, parts),
   )

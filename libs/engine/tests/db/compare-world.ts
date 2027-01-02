@@ -145,6 +145,7 @@ export const PARTS: CompareParts = {
   importingAccess,
   mayReplace: () => true,
   operationOf: operationOfRun,
+  openMark: () => null,
 }
 
 export const ref = (text: string): Cell => ({ ref: text })

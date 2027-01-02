@@ -5,7 +5,8 @@ import type { Hono } from 'hono'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { readRealDefinition } from '../../../../libs/engine/tests/support.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
-import { call, captureLogger } from '../test-support/fakes.ts'
+import { exportMarks } from '../records/export-marks.ts'
+import { call, captureLogger, TEST_SECRET } from '../test-support/fakes.ts'
 import { installed, ownedProject } from '../test-support/installs.ts'
 import {
   dataOf,
@@ -269,4 +270,55 @@ it('goes on with an upload of the person only, and says what was changed since',
   expect((await send(second, sheets, type))[0]).toBe(200)
   expect((await send(second, { ...sheets, runId: own }, type))[0]).toBe(404)
   expect((await send(second, { ...asked(own, cellsOf('W01')) }))[0]).toBe(200)
+})
+
+it('opens the mark of a file itself, and tells nobody why it is not known', async () => {
+  const rowsPath = `/api/projects/${place.projectId}/records/weld/export/rows`
+  const columns = ['iso', 'weld_no', 'size_inch']
+  const taken = await call(app, rowsPath, {
+    ...{ cookie: staff.user.cookie, body: { ids: [weld], columns } },
+  })
+  const { rows } = ((await taken.json()) as { data: { rows: readonly { mark: string }[] } }).data
+  const mark = rows[0]?.mark ?? ''
+  const marks = exportMarks(TEST_SECRET)
+  const sealed = (projectId: string, type: string, id: string): string =>
+    marks.seal({ projectId, type }, { id, seq: 1n }).mark
+  const renamed = { person: staff.user.id, requestId: randomUUID() }
+  await dataOf(
+    staff.page.updateRecord(place.projectId, 'isometric', isometric, {
+      ...{ ...renamed, version: 1, changes: { iso_no: 'ISO-90002' } },
+    }),
+  )
+  const cells = {
+    ...{ iso: { ref: 'ISO-90001' }, weld_no: { value: 'W01' }, size_inch: { value: 6 } },
+  }
+  const ask = (own: object): Promise<[number, unknown]> =>
+    send(loader, { ...ASKED, rows: [{ row: 5, as: null, cells, own }] })
+  const touched = ['size_inch']
+  expect(await ask({ mark, touched })).toMatchObject([
+    200,
+    {
+      data: {
+        rows: [{ is: 'differs', id: weld, cells: [{ path: 'size_inch', changedSince: false }] }],
+      },
+    },
+  ])
+  const unknown = [
+    sealed(randomUUID(), 'weld', weld),
+    sealed(place.projectId, 'isometric', weld),
+    sealed(place.projectId, 'weld', randomUUID()),
+    `${mark.slice(0, -2)}AA`,
+    'x'.repeat(5000),
+    '',
+  ]
+  const answers = await unknown.reduce<Promise<string[]>>(async (before, one) => {
+    const all = await before
+    return [...all, JSON.stringify(await ask({ mark: one, touched }))]
+  }, Promise.resolve([]))
+  expect(new Set(answers).size).toBe(1)
+  expect(answers[0]).toContain('"lost":true')
+  // what the person may say is closed: nothing else is read past
+  for (const wrong of [{ do: 'other' }, { do: 'undo' }, 'new'])
+    expect((await ask({ mark, touched, answer: wrong }))[0]).toBe(400)
+  expect((await ask({ mark, touched, seq: 1 }))[0]).toBe(400)
 })

@@ -129,7 +129,7 @@ const compared = (
   db.write(here.at, who, async (tx, writer) => {
     const row = { row: 1, as: null, cells: { crate_no: { value: id }, ...cells } }
     const file = { importId: 'crates', runId: null, opens: [], standIn: {}, rows: [row], ...more }
-    const parts = { importingAccess, mayReplace, operationOf: operationOfRun }
+    const parts = { importingAccess, mayReplace, operationOf: operationOfRun, openMark: () => null }
     const answer = await compareRows(tx, writer, { type: 'crate', file }, parts)
     if (!answer.ok) throw new Error(answer.code)
     return answer.rows[0]

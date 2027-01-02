@@ -209,7 +209,15 @@ export function compareCells(
   const inKey = new Set(model.key.map(({ field }) => field))
   const textsNow = textsOf(data)
   for (const [path, cell] of row.cells) {
-    if (row.stoodIn.has(path) || (byNumber && inKey.has(path))) continue
+    if (byNumber && inKey.has(path)) continue
+    if (row.stoodIn.has(path)) {
+      // the person wrote it themselves, so they are told that it stays as it is
+      const isOther =
+        standing.links?.find(({ field }) => field === path)?.target !== row.links.get(path)
+      if (row.touched?.has(path) === true && isOther && 'ref' in cell)
+        kept.push({ path, text: cell.ref })
+      continue
+    }
     const found = ownField(model, path)
     // closed to the person on every record: answered as no field at all
     if (found === null || !seesPath(access, model.id, found.field.path)) {

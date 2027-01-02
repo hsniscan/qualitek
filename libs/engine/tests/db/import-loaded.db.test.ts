@@ -154,7 +154,7 @@ async function compared(
     ...{ importId: 'crates', runId: null, opens: [], standIn: {} },
     rows: [{ row: 1, as: null, cells: Object.fromEntries(said) }],
   }
-  const parts = { importingAccess, mayReplace, operationOf: operationOfRun }
+  const parts = { importingAccess, mayReplace, operationOf: operationOfRun, openMark: () => null }
   const answer = await db.write(at, who, (tx, writer) =>
     compareRows(tx, writer, { type: 'crate', file }, parts),
   )

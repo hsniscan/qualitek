@@ -1409,6 +1409,8 @@ export class SheetWork {
     if (this.#notTaken.has(index)) return false
     if (this.#begun.has(index) && !this.#taken.has(index)) return false
     const owner = this.#owner
+    // nobody knows yet which record it is
+    if (answer.is === 'moved') return false
     const isOpen = (path: string): boolean =>
       Object.hasOwn(answer.texts, path) ||
       [...answer.many, ...answer.kept].some((one) => one.path === path)

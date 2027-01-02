@@ -12,6 +12,7 @@ import {
 import { replyForbidden, replyNotFound, replyOk } from '../projects/project-reply.ts'
 import type { ProjectErrorReply } from '../projects/project-reply.ts'
 import { projectRoute, type RecordRouteDeps } from '../projects/project-route.ts'
+import type { ExportMarks } from '../records/export-marks.ts'
 import { typeParams } from '../records/record-params.ts'
 import { validateCompare } from './compare-input.ts'
 import type { ImportRoute } from './routes.ts'
@@ -20,7 +21,7 @@ import type { ImportRoute } from './routes.ts'
 export const COMPARES_AT_ONCE = 1
 
 /** What the other parts of the upload bring (contract §7, "Bağlantılar"). */
-const PARTS: CompareParts = {
+const PARTS: Omit<CompareParts, 'openMark'> = {
   importingAccess,
   operationOf: operationOfRun,
   mayReplace,
@@ -38,10 +39,15 @@ export function readerOf(scope: Bound[1], { access, models }: Bound[2]): RecordW
   const at = { accountId, projectId }
   return { access, models, at, userId, partyId, definitionVersionId }
 }
-const functions: RecordRouteDeps<CompareFunctions>['records'] = (tx, scope, rights) => ({
-  compare: (type, request) =>
-    compareRows(tx, readerOf(scope, rights), { type, file: request }, PARTS),
-})
+const functionsWith =
+  (marks: ExportMarks): RecordRouteDeps<CompareFunctions>['records'] =>
+  (tx, scope, rights) => ({
+    compare: (type, request) => {
+      const at = { projectId: scope.projectId, type }
+      const parts = { ...PARTS, openMark: (mark: string) => marks.open(at, mark) }
+      return compareRows(tx, readerOf(scope, rights), { type, file: request }, parts)
+    },
+  })
 
 const INVALID: ProjectErrorReply = { ok: false, status: 400, code: 'invalid_request' }
 export const REFUSED = {
@@ -50,10 +56,10 @@ export const REFUSED = {
   invalid_request: INVALID,
 } as const
 
-export const compareRoute: ImportRoute = (app, scoped, { asksAtOnce }) => {
+export const compareRoute: ImportRoute = (app, scoped, { asksAtOnce, marks }) => {
   projectRoute<CompareFunctions, CompareRequest, undefined, { readonly type: string }>(
     app,
-    { ...scoped, records: functions },
+    { ...scoped, records: functionsWith(marks) },
     {
       method: 'post',
       path: '/records/:type/import/compare',

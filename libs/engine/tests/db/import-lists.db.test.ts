@@ -116,7 +116,12 @@ async function compared(cells: Cells, who = main): Promise<CompareAnswer> {
           rows: [{ row: 1, as: null, cells: { no: { value: 'S-1' }, ...cells } }],
         },
       },
-      { importingAccess, mayReplace: () => true, operationOf: operationOfRun },
+      {
+        importingAccess,
+        mayReplace: () => true,
+        operationOf: operationOfRun,
+        openMark: () => null,
+      },
     ),
   )
   const [one] = answer.ok ? answer.rows : []
