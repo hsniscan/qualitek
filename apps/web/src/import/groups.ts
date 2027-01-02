@@ -50,21 +50,25 @@ export const writable = (
 
 type Differs = Answer<'differs'>
 type Side = ChangedCell['next']
+export type WaitedBy = NonNullable<ChangedCell['waited']>['by']
 /**
  * A cell the person ticks. `asked`: what their side waits for there, which is taken back as the file says what stands
  * there (decision 0034 §7); nothing of the record changes by it.
  */
-export type TickCell = ReturnType<typeof writable>[number] & { readonly asked?: Side }
+export type TickCell = ReturnType<typeof writable>[number] & {
+  readonly asked?: Side
+  readonly by?: WaitedBy
+}
 
 /** What the next request would say of the row, with what it only takes back. */
 export function tickable(answer: Differs): readonly TickCell[] {
   const cells = writable(answer.cells)
   const { withdraws = [] } = answer
   if (withdraws.length === 0) return cells
-  const back = withdraws.flatMap(({ path, now, asked, next }): readonly TickCell[] =>
+  const back = withdraws.flatMap(({ path, now, asked, by, next }): readonly TickCell[] =>
     next === null || cells.some((cell) => cell.path === path)
       ? []
-      : [{ path, now, next, asked, wasEmpty: false, changedSince: false, approval: null }],
+      : [{ path, now, next, asked, by, wasEmpty: false, changedSince: false, approval: null }],
   )
   return [...cells, ...back]
 }

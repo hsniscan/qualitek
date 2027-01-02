@@ -14,7 +14,7 @@ import { ownField } from '../model/paths.ts'
 import type { GivenValue } from '../model/settle.ts'
 import type { RecordModel } from '../model/types.ts'
 import { sameValue } from '../model/values.ts'
-import { givesWay } from './gives-way.ts'
+import { givesWay, replacedBy } from './gives-way.ts'
 import type { PlaceOpen } from './open.ts'
 
 /**
@@ -67,11 +67,17 @@ export function fatesOf(access: Access, asked: FatesAsked): Fates {
   const mayLoad = (path: string): boolean => loads && mayPropose(access, type, target, path)
   const mayWriteAt = (path: string): boolean =>
     checkUpdate(access, type, target, { [path]: '' }, { loads }).ok
-  const gone = givesWay(access, asked, (path) => mayWriteAt(path) || mayLoad(path))
+  const mayAsk = (path: string): boolean => mayWriteAt(path) || mayLoad(path)
+  const gone = givesWay(asked, mayAsk)
+  // what goes for a value of this same request waits for nobody any more; its new value may, and is asked about by itself
+  const replaced = replacedBy(asked, mayAsk)
   // what waits at a field the person is not shown is a colleague's: it is not for them to learn of it
   const waits = (path: string): boolean =>
     fates.get(path) === 'replace' ||
-    (open.has(path) && !gone.has(path) && showsOnRow(access, type, target, path))
+    (open.has(path) &&
+      !gone.has(path) &&
+      !replaced.has(path) &&
+      showsOnRow(access, type, target, path))
   // one of a group is not written while another of it waits: half of an old result would stand beside half of a new one
   const isHeld = (path: string): boolean => {
     const group = decidedWith(access.compiled, type, path)

@@ -6,8 +6,11 @@
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
 import type { ScopedDb } from '@qualitek/db/query'
+import { actorFor } from '../../access/actor.ts'
 import { checkCreate } from '../../access/create.ts'
 import type { RecordGrant } from '../../access/grant.ts'
+import { seesOtherParties, tellActors } from '../../access/people-of-records.ts'
+import { Told } from '../../access/told.ts'
 import { maySayMore } from '../model/cell-parts.ts'
 import { checkWrite } from '../model/check.ts'
 import { clockAt } from '../model/clock.ts'
@@ -42,6 +45,7 @@ import type {
   ImportingAccess,
   ImportRowCode,
   MayReplace,
+  Waited,
 } from './contract.ts'
 import { entryOf, numbersBrought } from './entry.ts'
 import type { Entry } from './entry.ts'
@@ -243,16 +247,18 @@ function answerThere(
     clock,
     left,
     open,
+    askerOf,
   }: {
     readonly since: Since
     readonly clock: Clock
     readonly left: ReadonlyMap<string, readonly string[]>
     readonly open: ReadonlyMap<string, PlaceOpen> | null
+    readonly askerOf: (waits: PlaceOpen) => Waited['by']
   },
 ): CompareAnswer {
   const { model, standing } = now
   if (standing === undefined || standing.inBin) return refused(row, 'not_found')
-  const beside = { model, standing, mayReplace, byNumber: by === 'number', left, open }
+  const beside = { model, standing, mayReplace, byNumber: by === 'number', left, open, askerOf }
   const found = compareCells(writer, row, beside)
   const { cells, locked, kept, texts, wrong, isShut, stands, waits, withdraws } = found
   if (wrong.length > 0) return refused(row, 'validation_failed', wrong)
@@ -417,13 +423,35 @@ async function answerPointed(
   const open: OpenProposals | null = proposes
     ? await openProposals(tx, writer, [...standing.keys()])
     : null
+  const askerOf = await askerTeller(tx, writer, model.id, open)
   for (const one of pointed) {
     const now = { model, standing: standing.get(one.id) }
     const beside = {
       ...{ since, clock, left: left.get(one.row) ?? new Map<string, readonly string[]>() },
-      open: open && (open.get(one.id) ?? NOTHING_OPEN),
+      ...{ open: open && (open.get(one.id) ?? NOTHING_OPEN), askerOf },
     }
     answers.set(one.row, answerThere(writer, one, now, parts, beside))
+  }
+}
+
+/** Names whoever asked for what waits by the rule that names them in the list of what waits (proposals/read.ts). */
+async function askerTeller(
+  tx: ScopedDb,
+  { access, userId }: RecordWriter,
+  type: string,
+  open: OpenProposals | null,
+): Promise<(waits: PlaceOpen) => Waited['by']> {
+  const actorOf = actorFor({ access, userId, seesPeople: seesOtherParties(access, type) })
+  const theirs = new Map(
+    [...(open?.values() ?? [])]
+      .flatMap((places) => [...places.values()])
+      .filter(({ askedBy }) => askedBy !== userId)
+      .map((one) => [one.askedBy, actorOf({ userId: one.askedBy, partyId: one.partyId })]),
+  )
+  const tell = await tellActors(tx, [...theirs.values()])
+  return ({ askedBy }) => {
+    const actor = theirs.get(askedBy)
+    return actor === undefined ? null : Told.valueOf(tell(actor))
   }
 }
 

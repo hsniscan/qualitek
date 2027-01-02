@@ -371,7 +371,7 @@ export interface LineView {
   readonly key: readonly string[]
   /** Of a record that has another number by now: that one. */
   readonly keyNow: string | null
-  readonly cell: ChangedCell & Pick<TickCell, 'asked'>
+  readonly cell: ChangedCell & Pick<TickCell, 'asked' | 'by'>
   /** As the file has it. */
   readonly text: string
   readonly isTicked: boolean

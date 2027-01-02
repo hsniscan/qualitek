@@ -1,6 +1,11 @@
 import { IMPORT_LIMITS } from '@qualitek/engine/records'
 import type { ErrorCode } from '../api/contract.ts'
-import type { ChunkResponse, ImportsClient, UndoResponse } from '../api/imports-client.ts'
+import type {
+  ChunkResponse,
+  ImportsClient,
+  UndoCheckResponse,
+  UndoResponse,
+} from '../api/imports-client.ts'
 import type { ImportRunView } from '../api/imports-schema.ts'
 import type { Group } from './groups.ts'
 import type { HeadingPlace } from './mapping.ts'
@@ -101,7 +106,7 @@ export interface ImportState {
   readonly undo: {
     readonly changedSince: number
     /** Of both uploads: what waits for a yes and is taken back, and what has one and stays. */
-    readonly proposals: { readonly open: number; readonly accepted: number }
+    readonly proposals: NonNullable<UndoCheckResponse['proposals']>
     readonly skipped: UndoResponse['skipped']
     readonly partiesLeft: number
   } | null
@@ -1043,7 +1048,7 @@ export function createImportSession({
   ): Promise<boolean> {
     let run = begun
     // Whoever uploads is always told the numbers.
-    const first = (run.opened ?? 0) + (run.changed ?? 0)
+    const first = (run.opened ?? 0) + (run.changed ?? 0) + (run.asked?.records ?? 0)
     const planned = first + rows
     const total = behind + planned + after
     let done = behind + first
@@ -1119,7 +1124,7 @@ export function createImportSession({
       const runs = toUndo()
       if (runs.length === 0) return
       let changedSince = 0
-      const proposals = { open: 0, accepted: 0 }
+      const proposals = { open: 0, accepted: 0, closed: 0 }
       for (const run of runs) {
         const { id } = run
         const answer = await checkUndo(tools, id)
@@ -1137,6 +1142,7 @@ export function createImportSession({
         changedSince += answer.data.changedSince
         proposals.open += answer.data.proposals?.open ?? 0
         proposals.accepted += answer.data.proposals?.accepted ?? 0
+        proposals.closed += answer.data.proposals?.closed ?? 0
       }
       const isOver = toUndo().length === 0
       set({

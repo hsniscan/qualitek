@@ -593,3 +593,39 @@ it('counts at the end only the permits whose tree was not written', async () => 
     ...{ phase: 'done', then: { compared: { waiting: 1 }, written: { written: 449 } } },
   })
 })
+
+describe('of a first record that is only asked for (decision 0034 §7)', () => {
+  /** What the file says of the trees waits for a yes: a part writes none of it. */
+  const asking = (server: TwoServer): TwoServer => {
+    const { client } = server
+    const compare: typeof client.compare = async (...asked) => {
+      const answer = await client.compare(...asked)
+      if (!answer.ok || asked[1] !== 'tree') return answer
+      const rows = answer.data.rows.map((row) =>
+        row.is !== 'differs'
+          ? row
+          : { ...row, cells: row.cells.map((cell) => ({ ...cell, approval: 'replace' as const })) },
+      )
+      return { ok: true, data: { rows } }
+    }
+    const writeChunk: typeof client.writeChunk = async (...sent) => {
+      const answer = await client.writeChunk(...sent)
+      return answer.ok && answer.data.run.type === 'tree'
+        ? { ok: true, data: { ...answer.data, written: [], unchanged: [], proposed: 1 } }
+        : answer
+    }
+    return { ...server, client: { ...client, compare, writeChunk } }
+  }
+  it('the second is written: the first is there all the same', async () => {
+    const server = twoServer()
+    tree(server, 't1', 'T1')
+    const session = await twoSession(asking(server), [TOP, ['T1', 'North', 2, 'P1', UNTIL]])
+    expect(session.state().compared).toMatchObject({ toWrite: 0, toAsk: 1 })
+    await session.write()
+    expect(session.state()).toMatchObject({
+      ...{ phase: 'done', written: { onlyAsked: 1, proposed: 1 } },
+      then: { written: { written: 1 } },
+    })
+    expect(server.links()).toEqual({ P1: 'T1' })
+  })
+})

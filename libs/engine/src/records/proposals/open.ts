@@ -16,6 +16,9 @@ export interface PlaceOpen {
   readonly value: JsonValue | null
   /** Of an upload that is being undone (stillAsked). */
   readonly isLeaving: boolean
+  /** Who asked for it, and for which company that day. */
+  readonly askedBy: string
+  readonly partyId: string | null
 }
 /** Record -> place -> what waits there. */
 export type OpenProposals = ReadonlyMap<string, ReadonlyMap<string, PlaceOpen>>
@@ -46,7 +49,8 @@ export async function openProposals(
 ): Promise<OpenProposals> {
   if (recordIds.length === 0) return new Map()
   const { rows } = await sql<PlaceOpen & { readonly recordId: string; readonly path: string }>`
-    select v.id, v.record_id as "recordId", v.path, v.before, v.value, not ${stillAsked(side.at)} as "isLeaving"
+    select v.id, v.record_id as "recordId", v.path, v.before, v.value, not ${stillAsked(side.at)} as "isLeaving",
+           v.created_by as "askedBy", v.party_id as "partyId"
       from value_proposal v
      where ${openOfSide(side, recordIds)} and (${leavingToo} or ${stillAsked(side.at)})`.execute(tx)
   return new Map(

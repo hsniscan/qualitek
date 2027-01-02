@@ -30,7 +30,7 @@ export function UndoTold({
   readonly changedSince: number
   readonly proposals: UndoCheckResponse['proposals']
 }): ReactElement {
-  const { open, accepted } = proposals ?? { open: 0, accepted: 0 }
+  const { open, accepted, closed } = proposals ?? { open: 0, accepted: 0, closed: 0 }
   return (
     <>
       <p>{t('import_undo_all')}</p>
@@ -41,6 +41,7 @@ export function UndoTold({
       {accepted === 0 ? null : (
         <p>{t('import_undo_accepted', { n: countText(accepted, locale) })}</p>
       )}
+      {closed === 0 ? null : <p>{t('import_undo_closed', { n: countText(closed, locale) })}</p>}
     </>
   )
 }

@@ -99,6 +99,7 @@ const DEFINITION: JsonObject = change(
   { at: ['modules', 'jobs', 'menu'], set: ['crates'] },
   { at: ['imports', 'crates', 'columns'], set: { Outcome: 'outcome', Left: 'left.outcome' } },
   { at: ['roles', 'checker'], set: role({ records: { crate: every, box: ['read'] } }) },
+  { at: ['roles', 'clerk'], set: role({ records: { crate: ['read', 'create', 'update'] } }) },
   {
     at: ['roles', 'blind'],
     set: role({
@@ -292,8 +293,20 @@ describe('they are read as any other', () => {
     })
     expect(columns.find(({ path }) => path === 'counted')).toMatchObject({ later: 'computed' })
     expect(columns.find(({ path }) => path === 'counted')).not.toHaveProperty('filter')
-    const theirs = viewDefinition(await accessOf(loader), 'crates', { models: MODELS })?.view
-    expect(JSON.stringify(theirs)).not.toContain('"load"')
+    // who uploads and may not fill it in may ask for it, of a record that is there (decision 0034 §7)
+    const columnOf = async (who: Writer, name: string): Promise<object | undefined> =>
+      viewDefinition(await accessOf(who), 'crates', { models: MODELS })?.view.columns.find(
+        ({ path }) => path === name,
+      )
+    for (const name of ['outcome', 'left.outcome'])
+      expect(await columnOf(loader, name)).toMatchObject({ load: { only: 'update' } })
+    // who changes records and uploads none is offered no such column, nor is who does not see it told of one
+    const clerk = await db.person(at, ['clerk'])
+    for (const name of ['outcome', 'left.outcome']) {
+      expect(await columnOf(clerk, name)).toMatchObject({ later: 'uploads' })
+      expect(await columnOf(clerk, name)).not.toHaveProperty('load')
+    }
+    expect(await columnOf(await db.person(at, ['blind']), 'outcome')).toBeUndefined()
   })
 
   it('and are closed to whoever does not see them, as no field at all', async () => {
