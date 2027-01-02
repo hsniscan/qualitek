@@ -11,6 +11,7 @@ import { proposalsEn, proposalsTr } from './messages-proposals.ts'
 import { rolesEn, rolesTr } from './messages-roles.ts'
 import { demoEn, demoTr } from './messages-demo.ts'
 import { selectionEn, selectionTr } from './messages-selection.ts'
+import { exportsEn, exportsTr } from './messages-export.ts'
 import { importsEn, importsTr } from './messages-imports.ts'
 import { templatesEn, templatesTr } from './messages-templates.ts'
 import { textsEn, textsTr } from './messages-texts.ts'
@@ -366,6 +367,7 @@ const tr = {
   ...textsTr,
   ...proposalsTr,
   ...importsTr,
+  ...exportsTr,
   ...operationsTr,
   ...projectTr,
   ...gridTr,
@@ -730,6 +732,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...textsEn,
   ...proposalsEn,
   ...importsEn,
+  ...exportsEn,
   ...operationsEn,
   ...projectEn,
   ...gridEn,

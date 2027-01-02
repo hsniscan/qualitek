@@ -12,6 +12,13 @@ import {
 import type { ApiResult } from './contract.ts'
 import { createImportsClient, type ImportsClient } from './imports-client.ts'
 import {
+  exportIdsSchema,
+  exportRowsSchema,
+  type ExportIds,
+  type ExportRows,
+  type ExportRowsAsked,
+} from './export-schema.ts'
+import {
   bindCheckSchema,
   boundSchema,
   type BindAsked,
@@ -512,6 +519,20 @@ export interface RecordsClient {
     asked: RowsAsked,
     signal?: AbortSignal,
   ): Promise<ApiResult<RecordCount>>
+  /** Which records a file of the table has (decision 0035). unknown_field: they may see it, and not take it out. */
+  exportIds(
+    projectId: string,
+    type: string,
+    asked: Pick<PageAsked, 'view' | 'saved' | 'filter' | 'search' | 'sort' | 'columns'>,
+    signal?: AbortSignal,
+  ): Promise<ApiResult<ExportIds>>
+  /** The rows of some of them, as the file has them. */
+  exportRows(
+    projectId: string,
+    type: string,
+    asked: ExportRowsAsked,
+    signal?: AbortSignal,
+  ): Promise<ApiResult<ExportRows>>
   options(projectId: string, type: string, asked: OptionsAsked): Promise<ApiResult<FieldOptions>>
   /** What was typed into cells of the field; refused where the person writes no such field. */
   resolve(projectId: string, type: string, asked: ResolveAsked): Promise<ApiResult<ResolvedCells>>
@@ -652,6 +673,16 @@ export function createRecordsClient(client: ApiClient): RecordsClient {
         ...(['POST', under(projectId, type, 'count'), countSchema, asked] as const),
         signal && { signal },
       ),
+    exportIds: (projectId, type, asked, signal) =>
+      api.request('POST', under(projectId, type, 'export'), exportIdsSchema, asked, {
+        ...long,
+        ...(signal === undefined ? {} : { signal }),
+      }),
+    exportRows: (projectId, type, asked, signal) =>
+      api.request('POST', under(projectId, type, 'export', 'rows'), exportRowsSchema, asked, {
+        ...long,
+        ...(signal === undefined ? {} : { signal }),
+      }),
     options: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'options'), optionsSchema, {
         for: 'filter',

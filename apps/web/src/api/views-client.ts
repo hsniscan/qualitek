@@ -372,6 +372,8 @@ const viewSchema = z.object({
   create: z.optional(createSchema),
   /** Null: this person uploads no file here; so also from a server of before. */
   imports: z._default(z.nullable(importsSchema), null),
+  /** The columns this person may take out to Excel, in the order of the view (decision 0035); null: none, no button. */
+  exports: z._default(z.nullable(z.object({ columns: z.array(z.string()) })), null),
   arrangement: arrangementSchema,
 })
 

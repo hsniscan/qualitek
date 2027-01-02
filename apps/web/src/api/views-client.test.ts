@@ -58,6 +58,7 @@ const table = {
   appliesTo: [label],
   form: TARIFF,
   layout: '3f9a0c71be24',
+  exports: { columns: ['sample_no'] },
   imports: {
     entries: [
       {
@@ -109,6 +110,7 @@ describe('a table', () => {
     ['without what is only there when it is needed', { ...without('others'), waits: null }],
     ['without a column', { ...table, columns: [] }],
     ['that no file is uploaded into', { ...table, imports: null }],
+    ['that nobody takes out to Excel', { ...table, exports: null }],
     ['that nothing is added to', { ...table, form: null }],
     ['with a form that says no sentence', { ...table, form: { ...TARIFF, sentence: null } }],
   ])('is read as it was sent: %s', async (_name, sent) => {
@@ -119,6 +121,10 @@ describe('a table', () => {
   it('of a server from before has no entry for a file', async () => {
     const result = await read(without('imports'))
     expect(result.ok && result.data.imports).toBeNull()
+  })
+  it('of a server from before is not taken out to Excel', async () => {
+    const result = await read(without('exports'))
+    expect(result.ok && result.data.exports).toBeNull()
   })
 
   it.each<[string, unknown]>([

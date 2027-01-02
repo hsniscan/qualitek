@@ -89,6 +89,7 @@ import {
   type ReasonedRow,
   type ReasonTexts,
 } from './problems/problem-file.ts'
+import { ownRows, withoutClosed } from '../export/own-sheet.ts'
 import { withoutReasons } from './problems/reason-column.ts'
 import type { openWorkbook, OpenWorkbook } from './read/client.ts'
 import type { CellRange, CellValue, SheetInfo, SheetRow } from './read/contract.ts'
@@ -525,6 +526,8 @@ export class SheetWork {
   #together: ReadonlyMap<string, readonly string[]> = new Map()
   #sheetName = ''
   #rows: readonly SheetRow[] = []
+  /** Of a file this program has made: its headings stand nowhere else (decision 0035 §3). */
+  #ownPlace: HeadingPlace | null = null
   #merges: readonly CellRange[] = []
   #data: readonly SheetRow[] = []
   #width = 0
@@ -641,6 +644,7 @@ export class SheetWork {
     this.#ownerWork.begin(this.#targets)
     this.#sheetName = other.#sheetName
     this.#rows = other.#rows
+    this.#ownPlace = other.#ownPlace
     this.#merges = other.#merges
     this.#width = other.#width
   }
@@ -659,7 +663,9 @@ export class SheetWork {
       { onProgress: (progress) => onRows?.(progress.rows) },
     )
     this.#sheetName = this.#book.sheets[sheet]?.name ?? ''
-    this.#rows = withoutReasons(rows, HEADING_SEARCH + 1)
+    const own = ownRows(rows, merges)
+    this.#ownPlace = own === null ? null : { first: 0, rows: own.headingRows }
+    this.#rows = withoutReasons(own?.rows ?? rows, HEADING_SEARCH + 1)
     this.#merges = merges
     this.#width = this.#rows.reduce((most, { cells }) => Math.max(most, cells.length), 0)
     return this.setHeading(findHeading(this.#rows, this.#width, this.#targets))
@@ -675,7 +681,8 @@ export class SheetWork {
     this.#memory.forget()
     return this.#changed(this.#byHeading(place))
   }
-  #byHeading(place: HeadingPlace): ImportMapping {
+  #byHeading(said: HeadingPlace): ImportMapping {
+    const place = this.#ownPlace ?? said
     this.#data = this.#rows.slice(place.first + place.rows)
     return mapHeadings(this.#rows, this.#width, place, this.#targets)
   }
@@ -687,7 +694,7 @@ export class SheetWork {
     saved: readonly SavedMapping[] | null,
     at: HeadingPlace | null = null,
   ): Promise<MappingView> {
-    const place = await this.#memory.recognise(this.#rows, this.#width, saved, at)
+    const place = await this.#memory.recognise(this.#rows, this.#width, saved, this.#ownPlace ?? at)
     return this.#recalled(place ?? this.#map().place)
   }
   /** One of several with these headings; null: none of them. */
@@ -741,7 +748,12 @@ export class SheetWork {
 
   /** Whose a row is, is often one cell over all rows of the company: an empty one is not asked about there. */
   #withOwners({ mapping, place }: ImportMapping): readonly SheetRow[] {
-    const rows = this.#rows.slice(place.first + place.rows)
+    const keys = new Set(
+      this.#targets.flatMap(({ key, path }) => (key === undefined ? [] : [path])),
+    )
+    const rows = withoutClosed(this.#rows.slice(place.first + place.rows), (at) =>
+      keys.has(mapping[at] ?? ''),
+    )
     const at = this.#owner === undefined ? -1 : mapping.indexOf(this.#owner)
     return at === -1 ? rows : withMerged(rows, this.#merges, at)
   }

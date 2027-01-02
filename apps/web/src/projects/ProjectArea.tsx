@@ -224,6 +224,7 @@ function Body(
         onRights={renew}
         onOtherPerson={props.onOtherPerson}
         timeZone={view.project.timezone}
+        projectCode={view.project.code}
         onSignInAgain={props.onSignInAgain}
       />
     )

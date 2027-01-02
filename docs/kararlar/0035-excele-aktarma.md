@@ -154,6 +154,18 @@ Görünümün cevabına `exports: { columns: readonly string[] } | null` eklenir
 - Aynı kişinin aktarmayan rolü bağlı bir kaydı görüyorsa dosyada onun yalnız numarası yazar (karar 0014 §9); alanları yazmaz.
 - **Bilinen sınır:** anahtar, hücrenin bugünkü görünürlüğüne göre verilir. Bir bağ, bir kişi alanı ya da `updated_by` aktarmadan sonra değiştiyse ve yenisi kişiye açıksa, dosyadaki eski değer ona o gün kapalı olsa da denenebilir (okunamaz, tahmin gerekir). Değişikliği kişinin kendi yazması da yapabilir: kaydı son değiştiren o olunca `updated_by`'ın anahtarı ona açılır.
 
+## 6-6b'nin notları
+
+- Kod `apps/web/src/export/`: `plan.ts` (sütunlar), `cells.ts` (değerin yazımı), `sheet.ts` (dosya), `row-mark.ts` ve `hmac.ts` (özet), `own-sheet.ts` (dosyayı tanıma), `run.ts` (istekler), `port.ts` ve `worker.ts`. Düğme `modules/use-export.tsx`.
+- A1: `qualitek:1;proje;tür;görünüm;dil;gün`. Gün, §7'deki "2 Ocak'ta aktarılmış" sözü içindir. A3'te "Qualitek", A2'de yalnız `fileMark` yazar; özetler o listenin sırasındadır. İz hücresi `mark`, boşluk, sütun başına 5 harftir.
+- Özete giren söz `saidBy`dır: türün harfi ve değer (`s` metin, `n` sayı, `d` gün, `e` boş, `c` kapalı, `k` kesilmiş). Değiştirilirse eski dosyaların her hücresi dokunulmuş görünür.
+- Numarası aynı satırdaki başka bir numara sütununa dayanan bağ kısa yazılır (ISO-1'in yanında SP-01), ötekiler tam numarayla. Adı başka bir seçenekle aynı olan seçenek kimliğiyle yazılır.
+- "Ekranda gördüğüm sütunlar" katlı grubun yalnız görünen sütunlarını sayar.
+- Grubu olmayan sütunun adı okunurken iki satıra birleşmiş sayılır; yoksa solundaki grubun altında sanılıyordu.
+- Kapalı yazısı numara sütununda boş değil hatalı hücre sayılır: boş sayılsaydı numara üstteki satırdan dolardı.
+- Gerçek Excel'de denendi (uydurma 300 satır): açılır, süzgeçten sıralama gizli A sütununu da taşır, kaydedilen dosyada hiçbir hücre değişmiş görünmez.
+- Hız (Node'da, yalnız dosyanın yazılması): 20.000 satır x 60 sütun 19 sn; 100.000 satır için kabaca 1,5 dakika beklenir, ölçülmedi.
+
 ## Kabul ölçütleri
 
 - **E1** `docs/05`'in beş "(6-6)" ölçütü. Birinci ölçüt ana firma ve taşeronla, her hazır yüklenebilir türde, tarayıcıda gerçek dosyayla sınanır; Excel'in dosyayı açıp kaydetmesi taklit edilir (metin `sharedStrings`, sütun biçimleri).
