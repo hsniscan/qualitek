@@ -19,9 +19,13 @@ const keysIn = (value: unknown): readonly string[] | null => {
 }
 
 /** As the window or the table would write it; undefined: it cannot be said. */
-export function valueText({ rule }: FormField, value: unknown, locale: Locale): string | undefined {
+export function valueText(
+  { rule, names }: FormField,
+  value: unknown,
+  locale: Locale,
+): string | undefined {
   if (typeof value === 'number') return value.toLocaleString(locale, { maximumFractionDigits: 10 })
-  if (typeof value === 'boolean' || rule.type === 'date')
+  if (typeof value === 'boolean' || rule.type === 'date' || rule.type === 'range')
     return editText(value as CellValue, rule, locale)
   const keys = keysIn(value)
   if (keys !== null) return keys.join(', ')
@@ -29,7 +33,7 @@ export function valueText({ rule }: FormField, value: unknown, locale: Locale): 
   const texts = all.map((one) => {
     const option = rule.options?.find(({ id }) => id === one)
     if (option !== undefined) return labelText(option.label, locale, option.id)
-    return nameIn(one) ?? (typeof one === 'string' ? one : undefined)
+    return nameIn(one) ?? names?.get(String(one)) ?? (typeof one === 'string' ? one : undefined)
   })
   return texts.includes(undefined) ? undefined : texts.join(', ')
 }

@@ -30,6 +30,9 @@ function ownKey(code: string, { unit }: ValueRule): FormMessageKey {
     case 'link_not_found':
     case 'several_found':
     case 'lookup_unread':
+    case 'not_chosen':
+    case 'text_left':
+    case 'place_renamed':
       return code
     case 'other_unit':
       return unit === undefined ? 'no_unit' : 'other_unit'
@@ -44,6 +47,8 @@ export function problemText(code: string, rule: ValueRule, locale: Locale): stri
     const { text, example } = refusalText(code as RefusalCode, { locale, rule })
     return example === null ? text : `${text} ${example}`
   }
+  if ((rule.type === 'date' || rule.type === 'range') && code !== 'required')
+    return refusalText(code as RefusalCode, { locale, rule }).text
   const unit = rule.unit === undefined ? '' : unitText(rule.unit, locale)
   return formText(locale, ownKey(code, rule), { unit })
 }

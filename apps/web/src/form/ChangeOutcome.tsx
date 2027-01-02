@@ -25,10 +25,10 @@ export function ChangeOutcome(props: ChangeOutcomeProps): ReactElement {
   const lines = (values: readonly SpotValue[]): ReactElement => (
     <ul>
       {values.flatMap(({ spot, value }) => {
-        const key = keyOf({ path: spot.field, item: spot.item })
+        const key = keyOf({ path: spot.field, item: spot.item, slot: spot.slot })
         const field = fields.get(key)
         if (field === undefined) return []
-        const name = labelText(field.label, locale, field.path)
+        const name = labelText(field.name ?? field.label, locale, field.path)
         return [
           <li key={key}>
             {name}: <b>{shownValue(field, value, locale)}</b>
@@ -37,11 +37,12 @@ export function ChangeOutcome(props: ChangeOutcomeProps): ReactElement {
       })}
     </ul>
   )
-  const { written, asked, waited } = seen.told
+  const { written, asked, waited, withdrawn } = seen.told
   const parts = [
     ['told_written', written],
     ['told_asked', asked],
     ['told_waited', waited],
+    ['told_withdrawn', withdrawn],
   ] as const
   return (
     <ConfirmDialog

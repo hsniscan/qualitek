@@ -1,8 +1,12 @@
 import { sentenceOf, type JsonObject } from '@qualitek/engine/records'
+import { isNamed } from '../grid/write/cell-names.ts'
 import { withValueAt, type SpotValue } from '../grid/write/cell-spot.ts'
-import { readCell } from '../grid/write/read-cell.ts'
+import { spotOf } from '../grid/write/cell-writes.ts'
+import { valueOfOption } from '../grid/write/editors/list-options.ts'
+import { readCell, type CellValue } from '../grid/write/read-cell.ts'
 import type { Locale } from '../messages.ts'
 import { isWritable } from './fillable.ts'
+import { namesIn } from './named-entry.ts'
 import {
   fieldsOf,
   isEmptyValue,
@@ -29,34 +33,38 @@ const isSame = (one: Entry | undefined, other: Entry | undefined): boolean =>
 export const isDirty = (draft: Draft, start: Draft = {}): boolean =>
   Object.keys({ ...start, ...draft }).some((key) => !isSame(draft[key], start[key]))
 
-type Read =
-  { readonly value: string | number | readonly string[] | null } | { readonly code: string }
+type Read = { readonly value: CellValue | null } | { readonly code: string }
 
 /** A number or a text, read as a cell of the table is (grid/write/read-cell.ts). */
-function readTyped(text: string, { rule }: FormField, locale: Locale): Read {
-  // The day is asked only of a date, and the window writes none yet (isWritable).
-  const read = readCell(text, rule, { locale, today: '' })
+function readTyped(text: string, { rule, column }: FormField, locale: Locale, today: string): Read {
+  const read = readCell(text, rule, { locale, today })
   if (read.kind === 'refused') return { code: read.code }
   const value = read.kind === 'value' ? read.value : null
+  if (column !== undefined) return { value }
   return { value: typeof value === 'string' || typeof value === 'number' ? value : null }
 }
 
-function readEntry(field: FormField, entry: Entry | undefined, locale: Locale): Read {
-  const { rule } = field
+function readEntry(
+  field: FormField,
+  entry: Entry | undefined,
+  locale: Locale,
+  today: string,
+): Read {
+  const { rule, column } = field
   if (!isWritable(field)) return rule.required ? { code: 'required' } : { value: null }
-  if (rule.type !== 'choice') {
-    return readTyped(typeof entry === 'string' ? entry : '', field, locale)
+  const isName = column !== undefined && isNamed(column)
+  if (isName && namesIn(entry).typed !== '') return { code: 'not_chosen' }
+  if (!isName && rule.type !== 'choice' && rule.type !== 'boolean') {
+    return readTyped(typeof entry === 'string' ? entry : '', field, locale, today)
   }
   const chosen = typeof entry === 'object' ? entry : []
   const [first] = chosen
   if (first === undefined) return rule.required ? { code: 'required' } : { value: null }
-  return { value: rule.many === true ? chosen : first }
+  return { value: rule.many === true ? chosen : valueOfOption(rule, first) }
 }
 
 /** `{ size: 2, rates: { first: { percent: 10 } } }`: as a request carries the values of a record. */
-function nested(
-  found: readonly (readonly [FormField, string | number | readonly string[]])[],
-): JsonObject {
+function nested(found: readonly (readonly [FormField, CellValue | Entry])[]): JsonObject {
   const plain = found.filter(([{ item }]) => item === undefined)
   const groups = new Map<string, Map<string, Record<string, JsonObject[string]>>>()
   for (const [{ path, item }, value] of found) {
@@ -67,7 +75,7 @@ function nested(
     groups.set(group, items)
   }
   return {
-    ...Object.fromEntries(plain.map(([{ path }, value]) => [path, value])),
+    ...Object.fromEntries(plain.map(([{ path }, value]) => [path, value as JsonObject[string]])),
     ...Object.fromEntries([...groups].map(([id, items]) => [id, Object.fromEntries(items)])),
   }
 }
@@ -99,17 +107,27 @@ interface ReadField {
 function readField(
   field: FormField,
   entry: Entry | undefined,
-  stands: Stands | null,
-  locale: Locale,
+  {
+    stands,
+    locale,
+    today,
+    again,
+  }: {
+    readonly stands: Stands | null
+    readonly locale: Locale
+    readonly today: string
+    readonly again: ReadonlySet<string>
+  },
 ): ReadField {
   if (stands === null)
-    return { field, entry, read: readEntry(field, entry, locale), isAsBefore: false }
+    return { field, entry, read: readEntry(field, entry, locale, today), isAsBefore: false }
   const now = standsAt(stands.values, field)
   const asBefore = { read: { value: (now ?? null) as null }, isAsBefore: true }
-  if (field.fixed !== undefined || isSameEntry(entry, stands.entries[keyOf(field)]))
+  const isAgain = field.fixed === undefined && again.has(keyOf(field))
+  if (!isAgain && (field.fixed !== undefined || isSameEntry(entry, stands.entries[keyOf(field)])))
     return { field, entry, ...asBefore }
-  const read = readEntry(field, entry, locale)
-  return 'value' in read && isSameValue(read.value, now)
+  const read = readEntry(field, entry, locale, today)
+  return !isAgain && 'value' in read && isSameValue(read.value, now)
     ? { field, entry, ...asBefore }
     : { field, entry, read, isAsBefore: false }
 }
@@ -126,14 +144,20 @@ function hasAny(values: JsonObject, path: string): boolean {
   })
 }
 
-/** `locale`: in which "1.250" is read; in one language it may be a thousand. `stands`: the record that is changed. */
+/**
+ * `locale`: in which "1.250" is read; in one language it may be a thousand. `stands`: the record that is changed.
+ * `again`: fields where something waits for a yes and the value that stands there was typed: that is sent too, and takes
+ * back what waits, as in the table.
+ */
 export function readDraft(
   form: FormDefinition,
   draft: Draft,
   locale: Locale,
   stands: Stands | null = null,
+  again: ReadonlySet<string> = new Set(),
 ): ReadDraft {
-  const all = fieldsOf(form).map((field) => readField(field, draft[keyOf(field)], stands, locale))
+  const by = { stands, locale, again, today: form.today ?? '' }
+  const all = fieldsOf(form).map((field) => readField(field, draft[keyOf(field)], by))
   const good = all.flatMap(({ field, read }) =>
     'value' in read && read.value !== null ? [[field, read.value] as const] : [],
   )
@@ -146,7 +170,7 @@ export function readDraft(
       .filter(({ isAsBefore }) => !isAsBefore)
       .reduce<Readonly<Record<string, unknown>>>((values, { field }) => {
         const [, value = null] = some.find(([one]) => one === field) ?? []
-        return withValueAt(values, { field: field.path, item: field.item }, value)
+        return withValueAt(values, { field: field.path, item: field.item, slot: field.slot }, value)
       }, stands?.values ?? {}) as JsonObject
   const [values, said] =
     stands === null
@@ -169,9 +193,15 @@ export function readDraft(
     reversed: new Set(reversed.map(({ from }) => from)),
     // one that could not be read is told as such, not as missing
     saysNothing: form.oneOf.length > 0 && !form.oneOf.some((path) => hasAny(said, path)),
-    changes: others.flatMap(({ field: { path, item }, read }) =>
+    changes: others.flatMap(({ field: { path, item, slot, column }, read }) =>
       stands !== null && 'value' in read
-        ? [{ spot: { field: path, item }, value: read.value }]
+        ? [
+            {
+              spot: (column && spotOf(column)) ?? { field: path, item, slot },
+              value: read.value,
+              ...(slot === undefined ? {} : { heading: column?.name }),
+            },
+          ]
         : [],
     ),
     changed: new Set(stands === null ? [] : others.map(({ field }) => keyOf(field))),

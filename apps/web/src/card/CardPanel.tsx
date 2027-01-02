@@ -11,6 +11,9 @@ import {
 import type { Restoring } from '../grid/history/HistoryBody.tsx'
 import { OpenHistory } from '../grid/row-history.ts'
 import type { Label } from '../grid/types.ts'
+import type { CardLayout } from '../api/card-schemas.ts'
+import type { GridRow } from '../grid/types.ts'
+import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { ShownInCard } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
@@ -76,6 +79,9 @@ export interface CardPanelProps extends Pick<CardHeadProps, 'back' | 'steps' | '
   readonly onNamed: (key: string) => void
   /** The queue its values are written into; null: not there yet, or nobody writes before this table. */
   readonly writing?: CardWriting | null
+  /** "Değiştir" of a record with its card open (modules/use-record-change.tsx). */
+  readonly changeOf?:
+    ((row: GridRow, writes: CellWrites, layout: CardLayout) => (() => void) | null) | null
   /** The card has a value this person may change. It must keep its identity. */
   readonly onWritable?: (() => void) | undefined
   /** A value to be shown on the card of its record, with the focus on it; `onAimed` is told when it was. */
@@ -217,6 +223,10 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
 
   // Nothing on it is for this person.
   if (problem === 'other') return null
+  const change =
+    hand === null || layout === null || problem !== null
+      ? null
+      : (props.changeOf?.(hand.cells.over(hand.row)?.row ?? hand.row, hand.cells, layout) ?? null)
   return (
     <CardShell {...{ isFull, titleId }} onClose={props.onClose} onStep={onStep}>
       <CardHead
@@ -230,6 +240,15 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
             : () => {
                 hand?.onLeave()
                 design.onOpen(layout.type, layout.label)
+              }
+        }
+        onChange={
+          change === null
+            ? null
+            : () => {
+                // What is in an open box is written first.
+                hand?.onLeave()
+                change()
               }
         }
         onClose={props.onClose}

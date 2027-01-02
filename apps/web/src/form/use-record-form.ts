@@ -1,7 +1,8 @@
 import type { JsonObject } from '@qualitek/engine/records'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { RecordFieldError } from '../api/record-refusals.ts'
+import { linksAt, ownLinkEdit } from '../grid/write/cell-spot.ts'
 import { pathOf } from '../grid/marks/marks.ts'
 import { isOutrun } from '../grid/write/asked.ts'
 import type { Locale } from '../messages.ts'
@@ -29,6 +30,7 @@ import {
   type Stands,
 } from './over-record.ts'
 import { formText } from './messages-form.ts'
+import { namesIn } from './named-entry.ts'
 import { shownValue } from './shown-value.ts'
 import type { Draft, Entry, FormDefinition, FormField } from './types.ts'
 import { useAfterPress } from './use-after-press.ts'
@@ -75,11 +77,13 @@ interface Entered {
   readonly refused: ReadonlyMap<string, string>
   /** Why nothing was saved, as a whole. */
   readonly failure: string | null
+  /** The text an upload has left, by its field: they agreed that it goes with what they have chosen. */
+  readonly agreed: ReadonlyMap<string, string>
 }
 
 const NOTHING: Entered = {
   ...{ draft: {}, left: new Set(), tried: false },
-  ...{ refused: new Map(), failure: null },
+  ...{ refused: new Map(), failure: null, agreed: new Map() },
 }
 
 export interface RecordForm {
@@ -107,6 +111,14 @@ export interface RecordForm {
   readonly markOf: (field: FormField) => Mark | null
   /** What waits for a yes there (decision 0034 §7), in words; null: nothing. */
   readonly waitsOf: (field: FormField) => string | null
+  /** What is saved takes back what waits there. */
+  readonly takesBack: (key: string) => boolean
+  /** What an upload has left there and is no value (decision 0034 §4a); null: nothing. */
+  readonly textOf: (field: FormField) => string | null
+  /** Null: nobody is asked whether it may go. */
+  readonly agree: (field: FormField) => (() => void) | null
+  /** The records beside which those of the field are looked for; null: one of them is not chosen yet. */
+  readonly besideOf: (field: FormField) => Readonly<Record<string, string>> | null
   readonly isReversed: (from: string, to: string) => boolean
   readonly lacksOne: boolean
   readonly change: (key: string, entry: Entry) => void
@@ -116,6 +128,8 @@ export interface RecordForm {
   readonly isDirty: boolean
 }
 
+/** As a place where something waits is called. */
+const placeOf = ({ path, item, slot }: FormField): string => pathOf({ field: path, item, slot })
 const without = <T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<string, T> =>
   new Map([...map].filter(([one]) => one !== key))
 
@@ -178,7 +192,25 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
     [given, was, locale],
   )
   const draft = useMemo(() => ({ ...stands?.entries, ...typed }), [stands, typed])
-  const read = useMemo(() => readDraft(form, draft, locale, stands), [form, draft, locale, stands])
+  const { waits } = changing?.seen ?? {}
+  /** What stands there was typed again where something waits for a yes: that is taken back. */
+  const againIn = useCallback(
+    (own: FormDefinition, there: Stands | null): ReadonlySet<string> =>
+      new Set(
+        fieldsOf(own).flatMap((field) => {
+          const key = keyOf(field)
+          const isAsked = (waits?.get(placeOf(field)) ?? []).length > 0
+          const isThere = there !== null && isSameEntry(typed[key], there.entries[key])
+          return isAsked && key in typed && isThere ? [key] : []
+        }),
+      ),
+    [waits, typed],
+  )
+  const again = useMemo(() => againIn(form, stands), [againIn, form, stands])
+  const read = useMemo(
+    () => readDraft(form, draft, locale, stands, again),
+    [form, draft, locale, stands, again],
+  )
   const isChanged = changing === undefined ? isDirty(typed, start) : read.changed.size > 0
   const drawn = useMemo(() => {
     if (lock === null) return form
@@ -197,10 +229,20 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
     const there = standsIn(given, now, locale)
     const own = formOver(given, now, new Set(Object.keys(typed)), locale)
     const fields = new Map(fieldsOf(own).map((field) => [keyOf(field), field]))
-    const { changes } = readDraft(own, { ...there.entries, ...typed }, locale, there)
+    const entries = { ...there.entries, ...typed }
+    const { changes } = readDraft(own, entries, locale, there, againIn(own, there))
     return changes.map((one) => {
-      const field = fields.get(keyOf({ path: one.spot.field, item: one.spot.item }))
-      return field === undefined ? one : { ...one, text: shownValue(field, one.value, locale) }
+      const { field: path, item, slot, link, many } = one.spot
+      const key = keyOf({ path, item, slot })
+      const field = fields.get(key)
+      if (field === undefined) return one
+      const text = shownValue(field, one.value, locale)
+      if (link !== true || many !== true || slot !== undefined) return { ...one, text }
+      // What somebody else has linked there since stays.
+      const [before, stand] = [was ?? now, now].map(({ values }) => linksAt(values, one.spot))
+      const edit = ownLinkEdit(one.value, before ?? [], stand ?? [])
+      const drops = entered.agreed.get(key)
+      return { ...one, text, edit: { ...edit, ...(drops === undefined ? {} : { drops }) } }
     })
   }
   const run = changing?.run
@@ -221,8 +263,19 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
 
   const refuse = (code: string, fields: readonly RecordFieldError[] = []): void => {
     const known = new Set(fieldsOf(form).map(keyOf))
+    /** Of the places of a link the server says which of those that were sent. */
+    const keyAt = ({ path, item, index = 0 }: RecordFieldError): string => {
+      const own = keyOf({ path, item })
+      if (known.has(own)) return own
+      const places = fieldsOf(form).filter(
+        (field) =>
+          field.path === path && (field.slot === undefined || read.changed.has(keyOf(field))),
+      )
+      const place = places[places.length > 1 ? index : 0]
+      return place === undefined ? own : keyOf(place)
+    }
     const here = fields
-      .map((field) => [keyOf(field), field.code] as const)
+      .map((field) => [keyAt(field), field.code] as const)
       .filter(([key]) => known.has(key))
     const isClosed = fields.some((field) => field.code === 'closed_to_you')
     // the values are marked only if they stand here; that a number is taken is true wherever it comes from,
@@ -302,8 +355,7 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
       return markOf(field, { was: stood, stands, entry: draft[keyOf(field)] }, locale)
     },
     waitsOf: (field) => {
-      const path = pathOf({ field: field.path, item: field.item })
-      const waits = changing?.seen.waits.get(path) ?? []
+      const waits = changing?.seen.waits.get(placeOf(field)) ?? []
       if (waits.length === 0 || stands === null || lock !== null) return null
       const now = standsAt(stands.values, field)
       const texts = waits.map((one) => {
@@ -316,6 +368,35 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
       lock !== null
         ? null
         : (refused.get(key) ?? (tried || left.has(key) ? (read.problems.get(key) ?? null) : null)),
+    takesBack: (key) => again.has(key) && lock === null,
+    textOf: (field) =>
+      field.column === undefined || lock !== null
+        ? null
+        : (record?.texts?.[field.column.path] ?? null),
+    agree: (field) => {
+      const key = keyOf(field)
+      const left = field.column && record?.texts?.[field.column.path]
+      if (left === undefined || refused.get(key) !== 'text_left') return null
+      return () => {
+        setEntered((last) => ({
+          ...last,
+          agreed: new Map([...last.agreed, [key, left]]),
+          refused: without(last.refused, key),
+        }))
+      }
+    },
+    besideOf: (field) => {
+      const all = fieldsOf(form)
+      const found = (field.column?.write?.within ?? []).map((path) => {
+        const own = all.find((one) => one.path === path && one.column !== undefined)
+        if (own === undefined)
+          return [path, linksAt(record?.values ?? {}, { field: path })[0]?.id] as const
+        const { ids, typed: open } = namesIn(draft[keyOf(own)])
+        return [path, open === '' ? ids[0] : null] as const
+      })
+      if (found.some(([, id]) => id === null)) return null
+      return Object.fromEntries(found.flatMap(([path, id]) => (id == null ? [] : [[path, id]])))
+    },
     isReversed: (from, to) =>
       read.reversed.has(from) && (tried || (left.has(from) && left.has(to))),
     lacksOne: tried && read.saysNothing && lock === null,
@@ -327,7 +408,11 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
       const isBack =
         stands !== null &&
         changing?.seen.isUnsettled !== true &&
-        isSameEntry(entry, stands.entries[key])
+        isSameEntry(entry, stands.entries[key]) &&
+        // Said again where something waits, it is a word of its own.
+        !fieldsOf(form).some(
+          (one) => keyOf(one) === key && (waits?.get(placeOf(one)) ?? []).length > 0,
+        )
       setEntered((last) => ({
         ...last,
         draft: isBack

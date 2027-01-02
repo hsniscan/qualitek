@@ -125,7 +125,7 @@
 }
 
 /* For a finger. */
-.is-full :is(.record-act, .record-back, .record-design) {
+.is-full :is(.record-act, .record-back, .record-design, .record-change) {
   min-width: 44px;
   min-height: 44px;
 }
@@ -837,7 +837,8 @@ td .record-sign .icon {
 }
 
 /* ---- "Kartı düzenle" ---- */
-.record-design {
+.record-design,
+.record-change {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);

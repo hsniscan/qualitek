@@ -42,6 +42,8 @@ export interface CardHeadProps {
   readonly steps: CardSteps | null
   /** Arranges the card for everybody; null: this person does not. */
   readonly onDesign: (() => void) | null
+  /** The record in a window, all that this person writes of it at once; null: nothing. */
+  readonly onChange?: (() => void) | null
   readonly onClose: () => void
 }
 
@@ -49,7 +51,7 @@ const COPY_SAID_MS = 4_000
 
 export function CardHead(props: CardHeadProps): ReactElement {
   const { kit, titleId, titleRef, layout, record, title, address, back, steps, onClose } = props
-  const { onDesign } = props
+  const { onDesign, onChange = null } = props
   const { say, context } = kit
   // The arrows go when the record is not in the list, or not yet again: whoever is on one of them stays in the card.
   const keptFocus = useKeptFocus(titleRef)
@@ -70,6 +72,11 @@ export function CardHead(props: CardHeadProps): ReactElement {
           </button>
         )}
         <div className="record-acts">
+          {onChange === null ? null : (
+            <button type="button" className="button-secondary record-change" onClick={onChange}>
+              {context.t('grid_change')}
+            </button>
+          )}
           {onDesign === null ? null : (
             <button
               type="button"

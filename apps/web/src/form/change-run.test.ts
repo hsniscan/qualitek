@@ -139,6 +139,7 @@ describe('what waits for a yes (decision 242)', () => {
       written: [{ spot: SPOTS.day, value: 'D1' }],
       asked: [{ spot: SPOTS.size, value: 'REJ' }],
       waited: [],
+      withdrawn: [],
     })
     expect(one.store.seen().waitsIn('r1').get('size')).toMatchObject([{ value: 'REJ' }])
     // The window of before says that it goes, as after every save; nor do other rights take it away.
@@ -160,6 +161,50 @@ describe('what waits for a yes (decision 242)', () => {
     await one.save({ size: 'REJ' })
     expect(new Set(one.sent.map(({ requestId }) => requestId))).toEqual(before)
     expect(one.run.seen()).toMatchObject({ stage: 'told', told: { asked: [{ value: 'REJ' }] } })
+  })
+
+  it('sent with another value after an answer was lost is told by the last word alone', async () => {
+    const one = await changing()
+    one.answers.push(...Array.from({ length: 30 }, () => LOST))
+    await one.save({ size: 'REJ' })
+    one.answers.splice(0, one.answers.length, asked(one), asked(one))
+    await one.save({ size: 'RPR' })
+    expect(one.run.seen().told.asked).toMatchObject([{ value: 'RPR' }])
+  })
+
+  it('and waited already is not told as saved where an answer that comes again does not say so', async () => {
+    const one = await changing()
+    const { data } = asked(one, { operation: 'op' }) as { data: WroteRecord }
+    const record = { ...dataOf(readOf(one, 'r1')), version: 2 }
+    const values = { ...record.values, day: 'D1' }
+    const proposed = [{ id: 'p2', recordId: 'r1', path: 'note', isNew: true }]
+    one.answers.push({ ok: true, data: { ...data, proposed, record: { ...record, values } } })
+    await one.save({ day: 'D1', size: 'REJ' })
+    const { told } = one.run.seen()
+    expect(told.written).toMatchObject([{ value: 'D1' }])
+    expect(told.waited).toMatchObject([{ value: 'REJ' }])
+  })
+
+  it('is not said any more once the next record is saved', async () => {
+    const one = await changing()
+    one.answers.push(asked(one))
+    await one.save({ size: 'REJ' })
+    expect(one.store.seen().told).not.toBeNull()
+    const next = {
+      ...{ view: VIEW, record: 'r2', request: 'next' },
+      became: {
+        ...{
+          is: 'written' as const,
+          operation: 'op2',
+          row: null,
+          over: 1,
+          cells: [],
+          warnings: [],
+        },
+      },
+    }
+    one.store.changed(next, one.store.turn())
+    expect(one.store.seen().told).toBeNull()
   })
 
   it('and waited already is told as that', async () => {

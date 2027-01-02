@@ -367,6 +367,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 240. **Sonuç onay beklerken yalnız tarihi getiren ikinci dosya onu tamamlar** (2 Ocak 2027): tarih bekleyen sonuçla birlikte onaya gider, sonuç kapanmaz. Dosyada olmayan sütun "değişmesin" demektir. (8-9)
 241. **Onay listesinde "Hepsini seç" yalnız ekrana gelen değerleri seçer** (2 Ocak 2027): görülmeyen değer onaylanmaz. (8-9)
 242. **"Değiştir" penceresinde dolu VT'yi değiştirmek de onaya gider** (2 Ocak 2027): tablo ile aynı davranır. Yapıldı (8-9f); weld'in satır menüsünde bugün "Değiştir" yoktur, ekleme formu olan türde görülür.
+243. **Weld log'da "Değiştir" olsun** (2 Ocak 2027): satırın menüsünde ve kartında; pencere kişinin yazabildiği alanları kartın bölümleriyle gösterir, dolu VT onaya gider. Yeni weld yine satırdan açılır. Yapıldı (8-9g).
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

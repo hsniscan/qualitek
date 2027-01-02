@@ -169,7 +169,8 @@ export function changedInWindow(
             ? withoutStep(seen.steps, step.id)
             : changedStep(seen.steps, { ...step, operation, cells, isAsked: isOnlyAsked }),
       }
-      if (asked === undefined) return next
+      // What was said of an earlier request is not so of this one.
+      if (asked === undefined) return { ...next, told: null }
       const wrote = { ...asked, operationId: operation, record: row }
       const one = asPending(step, became, asked.changes, { id: step.id, now })
       const stepped =
