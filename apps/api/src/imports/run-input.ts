@@ -14,6 +14,7 @@ import { parseId } from '../projects/ids.ts'
 import type { Validated } from '../projects/project-route.ts'
 import type { RawParams } from '../projects/route-params.ts'
 import { TYPE } from '../records/record-params.ts'
+import { FILE_SOURCE } from './compare-input.ts'
 import { chunkDigest } from './digest.ts'
 
 type Body = Readonly<Record<string, unknown>>
@@ -66,6 +67,12 @@ export const validateRun = (body: Body): Validated<RunRequest> =>
         : undefined,
     fileHash: (raw) => (typeof raw === 'string' && HASH.test(raw) ? raw : undefined),
     fileRows: (raw) => (isCount(raw, 0, IMPORT_LIMITS.fileRows) ? raw : undefined),
+    // any other file does not name it
+    ...(Object.hasOwn(body, 'fileSource')
+      ? {
+          fileSource: (raw) => (typeof raw === 'string' && FILE_SOURCE.test(raw) ? raw : undefined),
+        }
+      : {}),
   })
 
 function textsOf(raw: unknown): Readonly<Record<string, string>> | undefined {

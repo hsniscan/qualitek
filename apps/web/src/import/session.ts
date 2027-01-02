@@ -3,6 +3,7 @@ import type { ErrorCode } from '../api/contract.ts'
 import type {
   ChunkResponse,
   ImportsClient,
+  RunRequest,
   UndoCheckResponse,
   UndoResponse,
 } from '../api/imports-client.ts'
@@ -278,6 +279,8 @@ export function createImportSession({
   let current: Promise<void> = Promise.resolve()
   /** Kept from one attempt to the next: an opening whose answer was lost is not left behind as a second upload. */
   let runId = newId()
+  /** Of a file that was taken out of this table: what its uploads are known by. */
+  let fileSource: string | null = null
   /** The rows, or some of them, are on their way: whatever fails now leaves an upload that is half done. */
   let hasWritten = false
   /** Which upload is written, or was last. The first one has ended before the second is opened. */
@@ -420,6 +423,7 @@ export function createImportSession({
   }
   /** Which rows of a file that was taken out of the table were touched. False: it is not known, and why is said. */
   const openMarked = async (total: number): Promise<boolean> => {
+    fileSource = null
     for (;;) {
       const next = await held().nextMarks()
       if (next === null) return true
@@ -435,6 +439,7 @@ export function createImportSession({
         set({ phase: reason === null ? 'choose' : 'refused', reason, progress: null })
         return false
       }
+      fileSource = answer.data.source
       const done = await held().marksTold(answer.data)
       set({ progress: { done, total } })
     }
@@ -886,7 +891,10 @@ export function createImportSession({
   async function beginRun(): Promise<ImportRunView | ErrorCode> {
     // With what was chosen after the comparison.
     mappingId ??= { id: await keepMapping() }
-    const of = { type: setup.table.recordType, importId: setup.entry.id }
+    const of = {
+      ...{ type: setup.table.recordType, importId: setup.entry.id },
+      ...(fileSource === null ? {} : { fileSource }),
+    }
     const begun = await beginAs(of, { runId, mappingId })
     ;({ runId, mappingId } = begun)
     return begun.run
@@ -904,7 +912,7 @@ export function createImportSession({
     readonly mappingId: { readonly id: string | null }
   }
   async function beginAs(
-    whose: { readonly type: string; readonly importId: string },
+    whose: Pick<RunRequest, 'type' | 'importId' | 'fileSource'>,
     first: Opening,
   ): Promise<Opening & { readonly run: ImportRunView | ErrorCode }> {
     let { runId, mappingId } = first

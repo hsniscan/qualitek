@@ -1,6 +1,7 @@
 import { foldKey } from '@qualitek/engine/records'
 import type { OpenedMarks } from '../api/export-schema.ts'
 import { OWN_MARKS } from '../api/export-schema.ts'
+import type { CompareAnswer } from '../api/imports-schema.ts'
 import { CLOSED_WORDS, type OwnRows } from '../export/own-sheet.ts'
 import { DIGEST_LENGTH, RowMarks, saidBy } from '../export/row-mark.ts'
 import { visible } from '../grid/write/read-cell.ts'
@@ -31,6 +32,8 @@ interface RowFacts {
   readonly isKnown: boolean
   /** By column of the file. */
   readonly touched: ReadonlySet<number>
+  /** Columns nobody has touched, but which an earlier upload of this file has changed in the program. */
+  readonly again: ReadonlySet<number>
   /** Columns of which it is not known, as this person does not see all of the field. */
   readonly unsure: ReadonlySet<number>
   readonly emptied: ReadonlySet<number>
@@ -85,6 +88,13 @@ export class OwnWork {
   #mapping: readonly (string | null)[] = []
   /** By row, paths that were touched: also those that only mean another record with what was. */
   #touched = new Map<number, ReadonlySet<string>>()
+  /** Of `#touched` those nobody has touched: the file itself has changed them since. */
+  #again = new Map<number, ReadonlySet<string>>()
+  /** Columns the row says nothing in. */
+  #empty = new Map<number, readonly string[]>()
+  /** Copied rows whose records an earlier upload has opened, and what stays there though the cell is empty by now. */
+  readonly #met = new Map<number, readonly string[]>()
+  #source: string | null = null
   #aside = new Map<number, readonly AsideCell[]>()
   #numbered = new Set<number>()
   #copies = new Set<number>()
@@ -104,6 +114,7 @@ export class OwnWork {
     this.#own = own
     this.#targets = new Map(targets.map((one) => [one.path, one]))
     this.#facts.clear()
+    this.#source = null
     this.#queue = own?.rows.filter(({ number }) => own.marks.has(number)) ?? []
     this.#rows = new Map(this.#queue.map((row) => [row.number, row]))
     this.#at = 0
@@ -113,6 +124,9 @@ export class OwnWork {
   /** What was found in the rows: of another sheet it says nothing. */
   #clear(): void {
     this.#touched = new Map()
+    this.#again = new Map()
+    this.#empty = new Map()
+    this.#met.clear()
     this.#aside = new Map()
     this.#numbered = new Set()
     this.#copies = new Set()
@@ -124,6 +138,10 @@ export class OwnWork {
   }
   get isOn(): boolean {
     return this.#own !== null
+  }
+  /** What the uploads of this file are known by; null: it is like any other, or is not known. */
+  get source(): string | null {
+    return this.#source
   }
   /** Other columns or other answers: what was said of the comparison is gone. */
   forget(): void {
@@ -140,16 +158,19 @@ export class OwnWork {
     const marks = this.#sent.map(({ number }) => markOf(own.marks.get(number)).mark)
     return { fileMark: own.fileMark, marks }
   }
-  told({ paths, rows }: OpenedMarks): number {
+  told({ paths, rows, source, again }: OpenedMarks): number {
     const own = this.#own
     if (own === null || rows.length !== this.#sent.length)
       throw new Error('the answer is about other rows')
+    this.#source = source
     const placeOf = new Map(paths.flatMap((path, i) => (path === null ? [] : [[path, i] as const])))
     this.#sent.forEach((row, i) => {
       const { mark, digests } = markOf(own.marks.get(row.number))
       const keys = rows[i] ?? null
       const [touched, unsure] = [new Set<number>(), new Set<number>()]
       const [emptied, cut] = [new Set<number>(), new Set<number>()]
+      const back = new Set<number>()
+      const changed = new Set(again?.[i])
       own.paths.forEach((path, at) => {
         if (path === null) return
         const raw = row.cells[at] ?? null
@@ -163,7 +184,12 @@ export class OwnWork {
           if (!isBlank(raw) && !isClosedWord(raw)) unsure.add(at)
           return
         }
-        if (this.#isAsItWas(key, was, raw)) return
+        if (this.#isAsItWas(key, was, raw)) {
+          // One that was closed then is no value of before.
+          const isValue = !isClosedWord(raw) && this.#isSaid(key, was, raw)
+          if (place !== undefined && changed.has(place) && isValue) back.add(at)
+          return
+        }
         if (this.#marks.digestBy(key, saidBy(null, 'cut')) === was && !isBlank(raw)) {
           cut.add(at)
           // As long as it was: nobody can say whether it was touched.
@@ -173,7 +199,7 @@ export class OwnWork {
         if (isBlank(raw)) emptied.add(at)
       })
       this.#facts.set(row.number, {
-        ...{ mark, isKnown: keys !== null, touched, unsure, emptied, cut },
+        ...{ mark, isKnown: keys !== null, touched, again: back, unsure, emptied, cut },
       })
     })
     this.#at += this.#sent.length
@@ -181,10 +207,13 @@ export class OwnWork {
     return this.#at
   }
   #isAsItWas(key: string, was: string, raw: CellValue): boolean {
-    const is = (said: string): boolean => this.#marks.digestBy(key, said) === was
-    if (is(saidBy(raw === '' ? null : raw))) return true
+    if (this.#isSaid(key, was, raw)) return true
     // The words for what is closed were written there, or nothing by now: they are no value.
-    return (isBlank(raw) || isClosedWord(raw)) && is(saidBy(null, 'closed'))
+    const isNone = isBlank(raw) || isClosedWord(raw)
+    return isNone && this.#marks.digestBy(key, saidBy(null, 'closed')) === was
+  }
+  #isSaid(key: string, was: string, raw: CellValue): boolean {
+    return this.#marks.digestBy(key, saidBy(raw === '' ? null : raw)) === was
   }
 
   // ------------------------------------------------------------------------- which rows are looked at
@@ -254,8 +283,9 @@ export class OwnWork {
       .filter(({ key }) => key !== undefined)
       .toSorted((a, b) => (a.key?.place ?? 0) - (b.key?.place ?? 0))
   }
-  #look({ number, cells }: SheetRow, { isKnown, touched, unsure, emptied, cut }: RowFacts): void {
-    const paths = new Set<string>()
+  #look({ number, cells }: SheetRow, facts: RowFacts): void {
+    const { isKnown, touched, again, unsure, emptied, cut } = facts
+    const [paths, back] = [new Set<string>(), new Set<string>()]
     const aside: AsideCell[] = []
     this.#mapping.forEach((path, at) => {
       if (!isKnown) {
@@ -269,23 +299,41 @@ export class OwnWork {
       }
       const isKey = path !== null && this.#targets.get(path)?.key !== undefined
       if (unsure.has(at) && !cut.has(at) && path !== null) paths.add(path)
-      if (!touched.has(at)) return
+      const isAgain = again.has(at)
+      if (!touched.has(at) && !isAgain) return
       const aCell = { at, path: path ?? from, text: shownText(raw) }
       if (path === null) aside.push({ ...aCell, code: 'not_loaded' })
-      else if (emptied.has(at) && !isKey) aside.push({ ...aCell, code: 'emptied' })
+      else if ((emptied.has(at) || (isAgain && isBlank(raw))) && !isKey)
+        aside.push({ ...aCell, code: 'emptied' })
       else if (cut.has(at)) aside.push({ ...aCell, code: 'cut' })
-      else paths.add(path)
+      else {
+        paths.add(path)
+        if (isAgain) back.add(path)
+      }
     })
     // A number is written short beside the one it stands on: with another one there it is that of another record.
     const inKey = this.#inKey()
-    let isOther = false
+    let other: 'touched' | 'again' | null = null
     for (const { path, rule } of inKey) {
       const at = this.#mapping.indexOf(path)
-      if (isOther && rule.type === 'link' && at !== -1 && !isBlank(cells[at])) paths.add(path)
-      if (rule.type === 'link' && paths.has(path)) isOther = true
+      const isLink = rule.type === 'link'
+      if (other !== null && isLink && at !== -1 && !isBlank(cells[at])) {
+        if (!paths.has(path) && other === 'again') back.add(path)
+        paths.add(path)
+      }
+      if (isLink && paths.has(path) && other !== 'touched')
+        other = back.has(path) ? 'again' : 'touched'
     }
-    if (inKey.some(({ path }) => paths.has(path))) this.#numbered.add(number)
+    // One the file has given another number, and whose old number it has again, is still its record.
+    if (inKey.some(({ path }) => paths.has(path) && !back.has(path))) {
+      this.#numbered.add(number)
+      const empty = this.#mapping.flatMap((path, at) =>
+        path !== null && isBlank(cells[at]) ? [path] : [],
+      )
+      this.#empty.set(number, [...new Set(empty)])
+    }
     this.#touched.set(number, paths)
+    if (back.size > 0) this.#again.set(number, back)
     if (aside.length > 0) this.#aside.set(number, aside)
   }
   /** Rows with one mark: copies of each other. `hasSecond`: something of a second record may stand in the row. */
@@ -353,20 +401,36 @@ export class OwnWork {
   }
   /** Whether the cell says anything: of a row that was not taken out of here all do. */
   isTouched(row: number, path: string): boolean {
-    return this.#touched.get(row)?.has(path) ?? true
+    return this.#met.has(row) || (this.#touched.get(row)?.has(path) ?? true)
   }
   isCut(row: number, path: string): boolean {
     return this.#facts.get(row)?.cut.has(this.#mapping.indexOf(path)) === true
   }
   asideOf(row: number): readonly AsideCell[] {
-    return this.#aside.get(row) ?? []
+    const all = this.#aside.get(row) ?? []
+    const stays = this.#met.get(row)
+    if (stays === undefined) return all
+    // Beside the record that was opened for the copy, not beside the one it is a copy of.
+    const emptied = stays.flatMap((path): AsideCell[] => {
+      const at = this.#mapping.indexOf(path)
+      return at === -1 ? [] : [{ at, path, code: 'emptied', text: '' }]
+    })
+    return [...all.filter(({ code }) => code !== 'emptied'), ...emptied]
+  }
+  /** Which record a copied row is, before anything else is read of the answer. */
+  meet({ row, fromFile }: CompareAnswer): void {
+    if (fromFile === undefined) this.#met.delete(row)
+    else this.#met.set(row, fromFile.stays)
   }
   sentWith(row: number): object | undefined {
     const facts = this.#facts.get(row)
     if (facts === undefined) return undefined
     const answer = this.#said.get(row)
+    const [again, empty] = [this.#again.get(row), this.#empty.get(row)]
     return {
       ...{ mark: facts.mark, touched: [...(this.#touched.get(row) ?? [])] },
+      ...(again === undefined ? {} : { again: [...again] }),
+      ...(empty === undefined || empty.length === 0 ? {} : { empty }),
       ...(answer === undefined ? {} : { answer }),
     }
   }
@@ -484,8 +548,8 @@ export class OwnWork {
       rows += 1
       cells += touched.size
     }
-    for (const all of this.#aside.values())
-      emptied += all.filter(({ code }) => code === 'emptied').length
+    for (const row of new Set([...this.#aside.keys(), ...this.#met.keys()]))
+      emptied += this.asideOf(row).filter(({ code }) => code === 'emptied').length
     const others = [...this.#numbered].filter((row) => this.isMarked(row))
     return {
       ...{ day: this.#own.of.day, rows, cells, untouched: this.#untouched },

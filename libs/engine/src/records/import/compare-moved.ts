@@ -13,7 +13,9 @@ import { asChange, asShown, numberToday } from './compare-own.ts'
 import type { OwnFound, OwnRows } from './compare-own.ts'
 import type { AskedRow, FileRow, Found } from './compare-rows.ts'
 import { mayRenumber } from './compare-similar.ts'
+import { openedIn } from './compare-since.ts'
 import type { CompareAnswer, CompareRequest, MayReplace } from './contract.ts'
+import type { FileUploads } from './file-uploads.ts'
 
 /** An own row as it was looked up; any other one is only `shown`. */
 export interface Looked {
@@ -73,13 +75,8 @@ export async function settleOwn(
   writer: RecordWriter,
   grant: RecordGrant<'read'>,
   asked: readonly Looked[],
-  {
-    model,
-    mayOpen,
-    found,
-    mayReplace,
-    unnumbered,
-  }: {
+  beside: {
+    readonly uploads: FileUploads
     readonly model: RecordModel
     readonly mayOpen: boolean
     readonly found: Found
@@ -87,17 +84,21 @@ export async function settleOwn(
     readonly unnumbered: (row: FileRow, number: NotNumbered) => CompareAnswer
   },
 ): Promise<Settled> {
+  const { model, mayOpen, found, mayReplace, unnumbered, uploads } = beside
   const settled = {
     answers: new Map<FileRow, CompareAnswer>(),
     pointed: [] as Pointed[],
     opened: [] as { row: FileRow; number: Numbered }[],
   }
   const open: { own: OwnFound; row: FileRow; shown: FileRow }[] = []
+  const again: { own: OwnFound; row: FileRow }[] = []
   for (const { own, change: row, shown } of asked) {
     if (own === null || row === null) continue
     if (shown !== null) open.push({ own, row, shown })
+    else if (own.isNumberAgain) again.push({ own, row })
     else settled.pointed.push({ row, own, number: null, id: own.standing.id, by: 'mark' })
   }
+  settled.pointed.push(...(await numbersAgain(tx, writer, grant, again, beside)))
   if (open.length === 0) return settled
   const today = await numberToday(tx, writer, model, open, found)
   const numbers = open.map(({ shown }, n) => ({
@@ -117,6 +118,7 @@ export async function settleOwn(
     ...{ ids: new Map([[model.id, others]]), links: [], rows: [] },
   })
   const misfits = await misfitsOf(tx, writer, model, open, found.opened)
+  const byFile = await openedIn(tx, writer, uploads.standing, others)
   for (const [n, { own, row, shown }] of open.entries()) {
     const number = numbers[n]
     if (number?.today === undefined) continue
@@ -135,6 +137,17 @@ export async function settleOwn(
       const there = standing.get(one)
       return there === undefined ? [] : [{ id: one, version: there.version, key: there.key }]
     })
+    const [holder, ...more] = holders
+    // the file has opened it for this very row, and the person has said so then
+    if (holder !== undefined && more.length === 0 && byFile.has(holder.id)) {
+      // all its cells are of that record, whatever was touched since the file was taken out
+      for (const path of shown.cells.keys()) shown.touched?.add(path)
+      settled.pointed.push({
+        ...{ row: shown, number: null, id: holder.id, by: 'number' },
+        fromFile: own,
+      })
+      continue
+    }
     const isFree = holders.length === 0
     const mayBe =
       isFree &&
@@ -169,4 +182,48 @@ export async function settleOwn(
       })
   }
   return settled
+}
+
+/**
+ * Rows in which nobody has touched the number, but whose records the file itself has given another one: each is its
+ * record, and the number of the file is one more difference. Where the record could not have it, that is said.
+ */
+async function numbersAgain(
+  tx: ScopedDb,
+  writer: RecordWriter,
+  grant: RecordGrant<'read'>,
+  rows: readonly { readonly own: OwnFound; readonly row: FileRow }[],
+  {
+    model,
+    found,
+    mayReplace,
+  }: { readonly model: RecordModel; readonly found: Found; readonly mayReplace: MayReplace },
+): Promise<readonly Pointed[]> {
+  if (rows.length === 0) return []
+  const numbers = await numberToday(tx, writer, model, rows, found)
+  const folds = numbers.flatMap((number) => ('key' in number ? [foldOf(number)] : []))
+  const have = await haveNumber(tx, writer, grant, [...new Set(folds)])
+  const misfits = await misfitsOf(tx, writer, model, rows, found.opened)
+  const inKey = new Set(model.key.map(({ field }) => field))
+  return rows.map(({ own, row }, n): Pointed => {
+    const number = numbers[n]
+    const pointed = { row, own, number: null, id: own.standing.id }
+    const held =
+      number !== undefined && 'key' in number ? (have.get(foldOf(number)) ?? []) : undefined
+    // it has it again
+    if (held?.includes(own.standing.id) === true) return { ...pointed, by: 'mark' }
+    const canHave =
+      held?.length === 0 &&
+      !own.isNumberEmptied &&
+      (misfits[n] ?? []).length === 0 &&
+      mayRenumber(writer, model, row, own.standing, mayReplace, false)
+    if (canHave) return { ...pointed, by: 'choice' }
+    const kept = [...row.cells].flatMap(([path, cell]) => {
+      // the other parts are told where the cells are compared
+      if (!inKey.has(path) || !own.again.has(path) || !('ref' in cell)) return []
+      const stands = own.standing.links?.find(({ field }) => field === path)?.target
+      return stands === row.links.get(path) ? [] : [{ path, text: cell.ref }]
+    })
+    return { ...pointed, by: 'mark', kept }
+  })
 }

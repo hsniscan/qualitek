@@ -57,6 +57,10 @@ export const openedMarksSchema = z.object({
   paths: z.array(z.nullable(z.string())),
   /** Of each mark the key of every path; null: this person does not see all of the field. */
   rows: z.array(z.nullable(z.array(z.nullable(z.string())))),
+  /** What the uploads of this file are known by; null: the file is not known. */
+  source: z.nullable(z.string()),
+  /** Of each mark the places in `paths` that an earlier upload of this file has changed; only where there was one. */
+  again: z.optional(z.array(z.array(z.number()))),
 })
 export type OpenedMarks = z.infer<typeof openedMarksSchema>
 export interface OpenMarksAsked {

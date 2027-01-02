@@ -30,6 +30,8 @@ export interface RunRequest {
   readonly fileName: string
   readonly fileHash: string
   readonly fileRows: number
+  /** Of a file that was taken out of a table: what its uploads are known by (`OpenedMarks`). */
+  readonly fileSource?: string | undefined
 }
 export interface KeepMappingRequest {
   readonly person: string

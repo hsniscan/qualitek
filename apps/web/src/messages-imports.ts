@@ -125,6 +125,7 @@ export const importsTr = {
   import_own_since_help: 'İki değere bakın, yazılacakları işaretleyin.',
   import_since_why: 'Neden soruluyor?',
   import_since_changed: 'Siz aktardıktan sonra programda değişmiş.',
+  import_since_again: 'Bu dosyayla daha önce değiştirilmiş; dosyada eski değer duruyor.',
   import_since_unknown: 'Siz aktardıktan sonra programda değişip değişmediği bilinmiyor.',
   import_touch_unknown: 'Dosyada değiştirilip değiştirilmediği bilinmiyor.',
   import_other_project:
@@ -647,6 +648,7 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_own_since_help: 'Look at both values and tick what should be written.',
   import_since_why: 'Why is it asked?',
   import_since_changed: 'It changed in the program after you exported.',
+  import_since_again: 'This file changed it before; the file has the old value.',
   import_since_unknown: 'It is not known whether it changed in the program after you exported.',
   import_touch_unknown: 'It is not known whether it was changed in the file.',
   import_other_project:

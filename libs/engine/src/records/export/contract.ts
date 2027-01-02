@@ -87,4 +87,11 @@ export interface OpenedMarks {
    * mark that is not known, whatever the reason.
    */
   readonly rows: readonly (readonly (string | null)[] | null)[]
+  /** What the uploads of this file are known by (`fileSource`); null: the mark of the file is not known. */
+  readonly source: string | null
+  /**
+   * For each mark the places in `paths` that an upload of this file has changed since, of those the person sees; only
+   * where the file was uploaded before.
+   */
+  readonly again?: readonly (readonly number[])[]
 }

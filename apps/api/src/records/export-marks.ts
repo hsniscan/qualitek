@@ -26,6 +26,8 @@ export interface ExportMarks {
   readonly open: (at: MarkPlace, mark: string) => OpenedMark | null
   readonly sealPaths: (at: MarkPlace, paths: readonly string[]) => string
   readonly openPaths: (at: MarkPlace, fileMark: string) => readonly string[] | null
+  /** What the uploads of the file are known by: short, and nothing of the file is read out of it. */
+  readonly sourceOf: (fileMark: string) => string
 }
 
 const CIPHER = 'aes-256-gcm'
@@ -57,6 +59,7 @@ const idOf = (bytes: Buffer): string =>
 export function exportMarks(secret: string): ExportMarks {
   const sealing = keyFrom(secret, 'mark')
   const cells = keyFrom(secret, 'cell')
+  const sources = keyFrom(secret, 'source')
   const bound = (what: 'row' | 'file', { projectId, type }: MarkPlace): Buffer =>
     Buffer.from(JSON.stringify([what, projectId, type]))
   const encrypt = (bound: Buffer, content: Buffer): string => {
@@ -105,6 +108,7 @@ export function exportMarks(secret: string): ExportMarks {
         Buffer.concat([content, Buffer.alloc(size - content.length, ' ')]),
       )
     },
+    sourceOf: (fileMark) => shortMac(sources, fileMark),
     openPaths: (at, fileMark) => {
       const content = decrypt(bound('file', at), fileMark)
       // what is opened was sealed here, so it is the list

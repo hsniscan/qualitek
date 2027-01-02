@@ -44,7 +44,7 @@ export interface FactsAsked {
 
 /** Whether a grant of the person covers the row `alias`, whatever its type is; there is one grant for each type. */
 export function coveredBy(
-  { access, at }: RecordWriter,
+  { access, at }: Pick<RecordWriter, 'access' | 'at'>,
   grantOf: (type: string) => Grant | null,
   alias: string,
 ): Condition {
@@ -61,7 +61,7 @@ export function coveredBy(
 
 export async function knownRecords(
   tx: ScopedDb,
-  writer: RecordWriter,
+  writer: Pick<RecordWriter, 'access' | 'models' | 'at' | 'userId'>,
   ids: readonly string[],
 ): Promise<Facts['records']> {
   if (ids.length === 0) return new Map()

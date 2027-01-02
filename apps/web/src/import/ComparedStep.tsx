@@ -468,8 +468,9 @@ const askerText = (by: WaitedBy, t: Translate): string => {
 }
 
 /** Of a file that was taken out of this table: why the cell waits for a yes (decision 0035 §5). */
-const sinceWhy = ({ isTouchUnknown, sinceUnknown }: LineView['cell']): MessageKey => {
+const sinceWhy = ({ isTouchUnknown, sinceUnknown, isAgain }: LineView['cell']): MessageKey => {
   if (isTouchUnknown === true) return 'import_touch_unknown'
+  if (isAgain === true) return 'import_since_again'
   return sinceUnknown === true ? 'import_since_unknown' : 'import_since_changed'
 }
 

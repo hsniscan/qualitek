@@ -21,6 +21,8 @@ import {
   searchRecords,
   seenPaths,
   textGroups,
+  writtenByFile,
+  type AgainAsked,
   type BindAsked,
   type BindChecked,
   type CardRecord,
@@ -90,6 +92,8 @@ export interface RecordFunctions {
     grant: RecordGrant<'read'>,
     asked: { readonly ids: readonly string[]; readonly paths: readonly string[] },
   ) => Promise<SeenPaths>
+  /** Which places an upload of the same file has changed since it was taken out, or waits for; null: it was not uploaded before. */
+  readonly writtenByFile: (asked: AgainAsked) => Promise<readonly (readonly number[])[] | null>
   /** How many the same filter gives. */
   readonly count: (grants: ListGrants, request: RowsRequest) => Promise<RecordCount | ListRefused>
   /** The texts that do not fit their fields, group by group. */
@@ -144,6 +148,8 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
 ) => {
   const reader = { access, models, userId: scope.userId, at: { projectId: scope.projectId } }
   const asker = { ...reader, partyId: scope.partyId }
+  const at = { accountId: scope.accountId, projectId: scope.projectId }
+  const writer = { ...asker, at }
   return {
     one: (grant, id) => readCardRecord(tx, reader, grant, id),
     linked: (grant, id, page) => readLinked(tx, reader, grant, id, page),
@@ -152,6 +158,7 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     exportIds: (grant, request) => listIds(tx, reader, grant, request, IMPORT_LIMITS.fileRows),
     exportRows: (grant, asked) => exportRows(tx, reader, grant, asked),
     seenPaths: (grant, asked) => seenPaths(tx, reader, grant, asked),
+    writtenByFile: (asked) => writtenByFile(tx, writer, asked),
     texts: (grant) => textGroups(tx, reader, grant),
     proposals: (grant, asked) => listProposals(tx, asker, grant, asked),
     proposalGroups: (grant) => groupProposals(tx, asker, grant),

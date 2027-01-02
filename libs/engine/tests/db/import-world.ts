@@ -124,7 +124,13 @@ interface Sent {
 }
 
 export interface Uploads {
-  readonly open: (who: Writer, importId?: string, id?: string) => Promise<string>
+  /** `fileSource`: of a file that was taken out of the table. */
+  readonly open: (
+    who: Writer,
+    importId?: string,
+    id?: string,
+    fileSource?: string,
+  ) => Promise<string>
   readonly send: (
     who: Writer,
     runId: string,
@@ -164,11 +170,12 @@ export function uploadsOf(db: WriteDatabase, at: WriteProject): Uploads {
     db.write(at, who, (tx, writer) => readRun(tx, writer, id))
   return {
     ...{ crates, undo, look },
-    open: async (who, importId = 'crates', id = randomUUID()) => {
+    open: async (who, importId = 'crates', id = randomUUID(), fileSource) => {
       const opened = await db.write(at, who, (tx, writer) =>
         openRun(tx, writer, id, {
           ...{ person: who.userId, type: 'crate', importId, mappingId: null },
           ...{ fileName: 'list.xlsx', fileHash: 'a'.repeat(64), fileRows: 9 },
+          ...(fileSource === undefined ? {} : { fileSource }),
         }),
       )
       if (opened.outcome !== 'opened') throw new Error(opened.outcome)

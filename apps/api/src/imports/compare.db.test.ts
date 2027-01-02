@@ -1,6 +1,7 @@
 // POST /records/:type/import/compare over the real definition (decision 0034 §3): who may ask, and what is refused.
 import { randomUUID } from 'node:crypto'
 import type { JsonObject } from '@qualitek/definition'
+import type { OpenedMarks } from '@qualitek/engine'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { readRealDefinition } from '../../../../libs/engine/tests/support.ts'
@@ -321,6 +322,79 @@ it('opens the mark of a file itself, and tells nobody why it is not known', asyn
   for (const wrong of [{ do: 'other' }, { do: 'undo' }, 'new'])
     expect((await ask({ mark, touched, answer: wrong }))[0]).toBe(400)
   expect((await ask({ mark, touched, seq: 1 }))[0]).toBe(400)
+})
+
+it('knows what an earlier upload of the same file has changed, and tells it to who sees it alone', async () => {
+  const columns = ['iso', 'weld_no', 'size_inch']
+  const read = async <T>(who: typeof loader, path: string, body: object): Promise<T> => {
+    const address = `/api/projects/${place.projectId}/records/weld/${path}`
+    const answer = await call(app, address, { cookie: who.user.cookie, body })
+    expect(answer.status).toBe(200)
+    return ((await answer.json()) as { data: T }).data
+  }
+  const { fileMark } = await read<{ fileMark: string }>(staff, 'export', { columns })
+  const { rows } = await read<{ rows: readonly { mark: string }[] }>(staff, 'export/rows', {
+    ...{ ids: [weld], columns },
+  })
+  const mark = rows[0]?.mark ?? ''
+  const open = (who: typeof loader, of = fileMark): Promise<OpenedMarks> =>
+    read(who, 'export/open', { fileMark: of, marks: [mark] })
+  const first = await open(loader)
+  expect(first.source).toMatch(/^[\w-]{22}$/)
+  // before it was ever uploaded nothing more is said
+  expect(first).not.toHaveProperty('again')
+  const { source } = first
+
+  const run = randomUUID()
+  const put = (path: string, body: object, method = 'PUT'): Promise<Response> =>
+    call(app, `/api/projects/${place.projectId}/imports/${path}`, {
+      ...{ method, cookie: loader.user.cookie, body },
+    })
+  const opening = {
+    ...{ person: loader.user.id, type: 'weld', importId: 'weld_log_import', mappingId: null },
+    ...{ fileName: 'list.xlsx', fileHash: 'd'.repeat(64), fileRows: 1 },
+  }
+  for (const wrong of ['', 'x', null, `${source ?? ''}x`])
+    expect((await put(run, { ...opening, fileSource: wrong })).status).toBe(400)
+  expect((await put(run, { ...opening, fileSource: source })).status).toBe(200)
+  expect((await put(run, opening)).status).toBe(409)
+  const cells = { weld_no: { value: 'W01' }, size_inch: { value: 6 } }
+  const ask = (own: object, more: object): Promise<[number, unknown]> =>
+    send(loader, { ...ASKED, ...more, rows: [{ row: 4, as: null, cells, own }] })
+  const touched = ['size_inch']
+  const [, before] = await ask({ mark, touched }, {})
+  const [now] = (before as { data: { rows: readonly { version: number }[] } }).data.rows
+  const wrote = await put(
+    `${run}/chunks/1`,
+    {
+      ...{ person: loader.user.id, planned: 1, last: true },
+      rows: [
+        {
+          ...{ op: 'update', id: weld, type: 'weld', row: 4, version: now?.version },
+          changes: { size_inch: 11 },
+        },
+      ],
+    },
+    'POST',
+  )
+  expect(wrote.status).toBe(200)
+  const then = await open(loader)
+  expect(then.again).toEqual([[columns.indexOf('size_inch')]])
+  // another file of the same table is another one
+  const other = await read<{ fileMark: string }>(staff, 'export', { columns })
+  expect(await open(loader, other.fileMark)).not.toHaveProperty('again')
+
+  const said = (cell: object): object => [200, { data: { rows: [{ id: weld, cells: [cell] }] } }]
+  expect(await ask({ mark, touched }, { fileSource: source })).toMatchObject(
+    said({ path: 'size_inch', changedSince: false }),
+  )
+  expect(await ask({ mark, touched, again: touched }, { fileSource: source })).toMatchObject(
+    said({ path: 'size_inch', changedSince: true, isAgain: true }),
+  )
+  expect(await ask({ mark, touched }, {})).toMatchObject(
+    said({ path: 'size_inch', changedSince: true }),
+  )
+  expect((await ask({ mark, touched }, { fileSource: 'x' }))[0]).toBe(400)
 })
 
 it('puts a weld on another isometric with the spool of that name there, and the writer takes it', async () => {
