@@ -24,3 +24,21 @@
   margin: 0;
   color: var(--color-text-2);
 }
+
+/* "Değiştir" was pressed and its window is on its way (modules/use-record-change.tsx). Not where it comes at once. */
+.change-opening {
+  inset: auto auto var(--space-6) 50%;
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  transform: translateX(-50%);
+  animation: change-opening 0s 300ms backwards;
+}
+
+@keyframes change-opening {
+  from {
+    opacity: 0;
+  }
+}

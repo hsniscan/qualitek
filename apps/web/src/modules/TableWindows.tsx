@@ -214,6 +214,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
           {proposals.window}
           {adding.window}
           {target.window}
+          {change.opening}
           {change.window}
           {designPanel}
           {cardDesign.window}

@@ -125,7 +125,7 @@
 }
 
 /* For a finger. */
-.is-full :is(.record-act, .record-back, .record-design, .record-edit) {
+.is-full :is(.record-act, .record-back, .record-design, .record-window) {
   min-width: 44px;
   min-height: 44px;
 }
@@ -838,7 +838,7 @@ td .record-sign .icon {
 
 /* ---- "Kartı düzenle" and "Değiştir" ---- */
 .record-design,
-.record-edit {
+.record-window {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -848,7 +848,7 @@ td .record-sign .icon {
   padding: 0 var(--space-3);
 }
 
-:is(.record-design, .record-edit) .icon {
+:is(.record-design, .record-window) .icon {
   width: 16px;
   height: 16px;
 }
@@ -856,14 +856,14 @@ td .record-sign .icon {
 /* On a phone the arrows need the room their names would take. */
 @media (width < 600px) {
   .record-design,
-  .record-edit {
+  .record-window {
     justify-content: center;
     min-width: 44px;
     margin-right: var(--space-1);
     padding: 0;
   }
 
-  :is(.record-design, .record-edit) span {
+  :is(.record-design, .record-window) span {
     position: absolute;
     width: 1px;
     height: 1px;

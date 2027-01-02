@@ -1,8 +1,18 @@
 import type { JsonObject } from '@qualitek/engine/records'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { flushSync } from 'react-dom'
 import type { RecordFieldError } from '../api/record-refusals.ts'
 import { linksAt, ownLinkEdit } from '../grid/write/cell-spot.ts'
+import { isNamed } from '../grid/write/cell-names.ts'
+import type { GridColumn } from '../grid/types.ts'
 import { pathOf } from '../grid/marks/marks.ts'
 import { isOutrun } from '../grid/write/asked.ts'
 import type { Locale } from '../messages.ts'
@@ -30,7 +40,8 @@ import {
   type Stands,
 } from './over-record.ts'
 import { formText } from './messages-form.ts'
-import { namesIn } from './named-entry.ts'
+import { NamesIn } from './find-names.ts'
+import { entryOfNames, namesIn } from './named-entry.ts'
 import { shownValue } from './shown-value.ts'
 import type { Draft, Entry, FormDefinition, FormField } from './types.ts'
 import { useAfterPress } from './use-after-press.ts'
@@ -119,6 +130,10 @@ export interface RecordForm {
   readonly agree: (field: FormField) => (() => void) | null
   /** The records beside which those of the field are looked for; null: one of them is not chosen yet. */
   readonly besideOf: (field: FormField) => Readonly<Record<string, string>> | null
+  /** Whom what is typed in the field in full means is asked now; false: nobody, or it is not known. */
+  readonly meant: (field: FormField) => Promise<boolean>
+  /** Others will see the record with what is to be saved: they are asked, and nothing is sent before; null: nothing is. */
+  readonly sharing: { readonly onYes: () => void; readonly onNo: () => void } | null
   readonly isReversed: (from: string, to: string) => boolean
   readonly lacksOne: boolean
   readonly change: (key: string, entry: Entry) => void
@@ -164,6 +179,10 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
   const [unsettled, setUnsettled] = useState<Unsettled | null>(null)
   const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set())
   const [focus, setFocus] = useState<FocusOn | null>(null)
+  const names = useContext(NamesIn)
+  const [sharing, setSharing] = useState<readonly string[] | null>(null)
+  /** Companies with which others may see the record: they have said so. */
+  const shared = useRef(new Set<string>())
   const recordId = useRequestId()
   const requestId = useRequestId()
   const afterPress = useAfterPress()
@@ -292,11 +311,117 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
     showProblems(here.map(([key]) => key))
   }
 
+  const besideOf = (field: FormField): Readonly<Record<string, string>> | null => {
+    const all = fieldsOf(form)
+    const found = (field.column?.write?.within ?? []).map((path) => {
+      const own = all.find((one) => one.path === path && one.column !== undefined)
+      if (own === undefined)
+        return [path, linksAt(record?.values ?? {}, { field: path })[0]?.id] as const
+      const { ids, typed: open } = namesIn(draft[keyOf(own)])
+      return [path, open === '' ? ids[0] : null] as const
+    })
+    if (found.some(([, id]) => id === null)) return null
+    return Object.fromEntries(found.flatMap(([path, id]) => (id == null ? [] : [[path, id]])))
+  }
+  const typedIn = (field: FormField): string =>
+    field.column !== undefined && isNamed(field.column) ? namesIn(draft[keyOf(field)]).typed : ''
+
+  /** Whom what is typed there means is asked of the server, as the table asks it. */
+  const meant = async (field: FormField): Promise<boolean> => {
+    const { column } = field
+    const [key, text, beside] = [keyOf(field), typedIn(field), besideOf(field)]
+    if (names === null || column === undefined || text === '' || beside === null) return false
+    const answer = await names
+      .whom(column, text, { beside, names: field.names })
+      .catch(() => ({ code: 'lookup_unread' }) as const)
+    return new Promise((resolve) => {
+      afterPress(() => {
+        // Something else is typed by now, there or beside it: nothing was said of that.
+        const { current: now } = latest
+        const isSame =
+          now.typedIn(field) === text &&
+          JSON.stringify(now.besideOf(field)) === JSON.stringify(beside)
+        if (isSame)
+          flushSync(() => {
+            setEntered((last) => {
+              if ('code' in answer)
+                return { ...last, refused: new Map([...last.refused, [key, answer.code]]) }
+              const before = column.write?.many === true ? namesIn(last.draft[key]).ids : []
+              const entry = entryOfNames([...new Set([...before, ...answer.ids])])
+              return {
+                ...last,
+                draft: { ...last.draft, [key]: entry },
+                refused: without(last.refused, key),
+              }
+            })
+          })
+        resolve(isSame && 'ids' in answer)
+      })
+    })
+  }
+  /** One may be looked for beside another: in turns, until nothing more can be asked. */
+  const allMeant = async (): Promise<void> => {
+    const asked = new Set<string>()
+    for (;;) {
+      const { current: now } = latest
+      const next = now.fields.filter(
+        (field) =>
+          !asked.has(keyOf(field)) && now.typedIn(field) !== '' && now.besideOf(field) !== null,
+      )
+      if (next.length === 0) return
+      for (const field of next) asked.add(keyOf(field))
+      await Promise.all(next.map((field) => latest.current.meant(field)))
+    }
+  }
+
+  /** The companies that are to be written, and of which it was not said yet that others may see the record. */
+  const newCompanies = (): readonly (readonly [FormField, readonly string[]])[] =>
+    fieldsOf(form).flatMap((field) => {
+      const key = keyOf(field)
+      if (field.column?.write?.shares !== true || !read.changed.has(key)) return []
+      const there = new Set(namesIn(stands?.entries[key]).ids)
+      const ids = namesIn(draft[key]).ids.filter((id) => !there.has(id) && !shared.current.has(id))
+      return ids.length === 0 ? [] : [[field, ids]]
+    })
+  /** False: nothing is sent now. */
+  const maySee = async (): Promise<boolean> => {
+    for (const [field, ids] of newCompanies()) {
+      const answer = names?.isShared(field.column as GridColumn, ids)
+      const isShared = (await answer?.catch(() => null)) ?? null
+      if (isShared === false) continue
+      if (isShared === null) refuse('not_saved', [{ path: field.path, code: 'lookup_unread' }])
+      else setSharing(ids)
+      return false
+    }
+    return true
+  }
+
   const send = async (then: 'close' | 'next'): Promise<void> => {
     // A second press, or a key held down: the one before it was saved, and there is nothing new yet.
     if (running.current || justSaved || isLockedNow()) return
     if (changing !== undefined) {
       if (!changing.run.take() || isLocked) return
+      if (fieldsOf(form).some((field) => typedIn(field) !== '')) {
+        running.current = true
+        setPending(true)
+        await allMeant()
+        running.current = false
+        flushSync(() => {
+          setPending(false)
+        })
+        // The page was left: nothing goes from it any more.
+        if (!isHere.current) return
+      }
+      await latest.current.go(then)
+      return
+    }
+    await go(then)
+  }
+  /** What stands in the boxes by now. */
+  const go = async (then: 'close' | 'next'): Promise<void> => {
+    if (running.current || isLockedNow()) return
+    if (changing !== undefined) {
+      if (isLocked) return
       // Nothing is another value: there is nothing to send.
       if (!isChanged && !changing.seen.isUnsettled) {
         onClose(false)
@@ -311,6 +436,12 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
     running.current = true
     setPending(true)
     setEntered((last) => ({ ...last, refused: new Map(), failure: null }))
+    const isAsked = changing !== undefined && newCompanies().length > 0
+    if (isAsked && (!(await maySee()) || !isHere.current)) {
+      running.current = false
+      setPending(false)
+      return
+    }
     const { values } = read
     const sent =
       changing === undefined
@@ -344,6 +475,18 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
     })
     running.current = false
   }
+
+  const latest = useRef({ fields: fieldsOf(form), typedIn, besideOf, meant, go })
+  useLayoutEffect(() => {
+    latest.current = { fields: fieldsOf(form), typedIn, besideOf, meant, go }
+  })
+  const isHere = useRef(true)
+  useEffect(() => {
+    isHere.current = true
+    return () => {
+      isHere.current = false
+    }
+  }, [])
 
   return {
     ...{ form: drawn, entered, draft, stands, read, pending, justSaved, unsettled, lock },
@@ -385,18 +528,20 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
         }))
       }
     },
-    besideOf: (field) => {
-      const all = fieldsOf(form)
-      const found = (field.column?.write?.within ?? []).map((path) => {
-        const own = all.find((one) => one.path === path && one.column !== undefined)
-        if (own === undefined)
-          return [path, linksAt(record?.values ?? {}, { field: path })[0]?.id] as const
-        const { ids, typed: open } = namesIn(draft[keyOf(own)])
-        return [path, open === '' ? ids[0] : null] as const
-      })
-      if (found.some(([, id]) => id === null)) return null
-      return Object.fromEntries(found.flatMap(([path, id]) => (id == null ? [] : [[path, id]])))
-    },
+    ...{ besideOf, meant },
+    sharing:
+      sharing === null
+        ? null
+        : {
+            onNo: () => {
+              setSharing(null)
+            },
+            onYes: () => {
+              for (const id of sharing) shared.current.add(id)
+              setSharing(null)
+              void go('close')
+            },
+          },
     isReversed: (from, to) =>
       read.reversed.has(from) && (tried || (left.has(from) && left.has(to))),
     lacksOne: tried && read.saysNothing && lock === null,
@@ -422,11 +567,15 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
       }))
     },
     leave: (key) => {
-      afterPress(() => {
+      const isLeft = (): void => {
         setEntered((last) =>
           last.left.has(key) ? last : { ...last, left: new Set([...last.left, key]) },
         )
-      })
+      }
+      const field = fieldsOf(form).find((one) => keyOf(one) === key)
+      // What is typed there is wrong only once nobody was meant by it.
+      if (field !== undefined && typedIn(field) !== '') void meant(field).then(isLeft)
+      else afterPress(isLeft)
     },
     unfold: (index) => {
       setUnfolded((open) => new Set([...open, index]))

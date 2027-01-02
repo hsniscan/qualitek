@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
 import { person } from '../src/people.ts'
 import { anyCard, cardLog, WIDE } from '../src/record-card.ts'
+import { addParty, addRecord } from '../src/requests.ts'
 import { button } from '../src/screens.ts'
 import { cell, table } from '../src/weld-cells.ts'
 
@@ -91,4 +92,82 @@ test('a weld is changed in the window by both companies', async ({ visitor, inst
     await expect(anyCard(page).getByText('Taşeron A', { exact: true }).first()).toBeVisible()
     await shot(page, 'kart-sonra')
   })
+})
+
+test('a number typed in full is looked up, and the last row pressed is the one that opens', async ({
+  visitor,
+  installation,
+}) => {
+  const log = await cardLog(visitor, installation, { name: 'Ece Örnek', welds: 20 })
+  const { owner, project } = log
+  const { page } = owner
+  await addParty(owner, project, 'Ana Yüklenici', 'main_contractor')
+  const wps = { process: ['gtaw'], status: 'approved' }
+  const [a, b] = [log.parties['Taşeron A'], log.parties['Taşeron B']]
+  await addRecord(owner, project, 'wps', { ...wps, wps_no: 'WPS-01', owner: a })
+  await addRecord(owner, project, 'wps', { ...wps, wps_no: 'WPS-02', owner: a })
+  await addRecord(owner, project, 'wps', { ...wps, wps_no: 'WPS-02', owner: b })
+
+  await test.step('the window of the row pressed last opens, and says before that it is coming', async () => {
+    await page.goto(log.address)
+    await expect(table(page)).toBeVisible()
+    await page.route('**/cards/weld', async (route) => {
+      await new Promise((done) => setTimeout(done, 2_000))
+      await route.continue()
+    })
+    const first = await (await cell(page, 0, 'Weld no')).innerText()
+    const last = await (await cell(page, 1, 'Weld no')).innerText()
+    for (const row of [0, 1]) {
+      await (await cell(page, row, VT)).click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Değiştir' }).click()
+      await expect(page.locator('.change-opening')).toHaveText('Açılıyor…')
+    }
+    await expect(page.locator('.change-opening')).toHaveCSS('opacity', '1')
+    await page.screenshot({ path: test.info().outputPath('aciliyor.png') })
+    await expect(windowOf(page).locator('h2')).toContainText(last)
+    await expect(windowOf(page).locator('h2')).not.toContainText(first)
+    await expect(page.locator('.change-opening')).toHaveCount(0)
+    await page.unroute('**/cards/weld')
+  })
+
+  await test.step('WPS-02 is asked about, and WPS-01 is taken', async () => {
+    const own = windowOf(page)
+    const box = own.getByRole('combobox', { name: 'WPS', exact: true })
+    await box.fill('WPS-02')
+    await button(own, 'Kaydet').click()
+    await expect(own).toContainText('Yazdığınıza birden çok kayıt uyuyor. Listeden seçin.')
+    await expect(own.getByRole('option', { name: /WPS-02/u })).toHaveCount(2)
+    await box.fill('WPS-01')
+    await button(own, 'Kaydet').click()
+    await expect(own).toHaveCount(0)
+    await expect(await cell(page, 1, 'WPS')).toContainText('WPS-01')
+  })
+})
+
+test('with the main contractor every party sees a WPS: that is asked first', async ({
+  visitor,
+  installation,
+}) => {
+  const log = await cardLog(visitor, installation, { name: 'Ela Örnek', welds: 10 })
+  const { owner, project } = log
+  const { page } = owner
+  await addParty(owner, project, 'Ana Yüklenici', 'main_contractor')
+  const values = { wps_no: 'WPS-01', process: ['gtaw'], status: 'approved' }
+  await addRecord(owner, project, 'wps', { ...values, owner: log.parties['Taşeron A'] })
+  await page.goto(`/projects/${project.projectId}/m/welding_resources/wps_grid`)
+  const grid = page.getByRole('grid', { name: 'WPS management', exact: true })
+  await expect(grid).toContainText('WPS-01')
+  await grid.getByText('WPS-01').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Değiştir' }).click()
+  const own = windowOf(page)
+  await own.getByRole('combobox', { name: 'Sahibi' }).fill('Ana Yüklenici')
+  await button(own, 'Kaydet').click()
+  await expect(own).toContainText('kaydı projedeki bütün taraflar görecek')
+  await page.screenshot({ path: test.info().outputPath('soru.png') })
+  await button(own, 'Yazmaya dön').click()
+  await expect(own.getByRole('combobox', { name: 'Sahibi' })).toHaveValue('Ana Yüklenici')
+  await button(own, 'Kaydet').click()
+  await button(own, 'Bütün taraflar görsün').click()
+  await expect(own).toHaveCount(0)
+  await expect(grid).toContainText('Ana Yüklenici')
 })

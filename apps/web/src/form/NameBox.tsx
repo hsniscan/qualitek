@@ -1,4 +1,3 @@
-import { foldKey } from '@qualitek/engine/records'
 import {
   useContext,
   useEffect,
@@ -15,7 +14,7 @@ import { translator } from '../messages.ts'
 import { CloseIcon } from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
 import type { ControlProps } from './controls.tsx'
-import { FindNamesIn } from './find-names.ts'
+import { NamesIn, type Beside } from './find-names.ts'
 import { formText } from './messages-form.ts'
 import { entryOfNames, namesIn } from './named-entry.ts'
 
@@ -31,15 +30,23 @@ interface Found {
 
 /**
  * A box that names a record, a company or a person, searched as in the table (decision 0024, section 3): nothing of
- * the list is marked by itself, and what is typed in full and fits exactly one is taken when the box is left.
+ * the list is marked by itself, and whom a text typed in full means is asked when the box is left (use-record-form.ts).
  * `beside`: null while that is typed and not chosen yet.
  */
 export function NameBox({
   beside,
+  isSeveral,
+  onWhole,
   ...props
-}: ControlProps & { readonly beside: Readonly<Record<string, string>> | null }): ReactElement {
+}: ControlProps & {
+  readonly beside: Beside | null
+  /** More than one are called as it is typed: whoever comes back to the box is shown them. */
+  readonly isSeveral: boolean
+  /** Enter on what is typed; says whether somebody was meant. */
+  readonly onWhole: () => Promise<boolean>
+}): ReactElement {
   const { locale, field, entry, readOnly, onEntry } = props
-  const find = useContext(FindNamesIn)
+  const find = useContext(NamesIn)?.find ?? null
   const { column, names, rule } = field
   const isMany = rule.many === true
   const { ids, typed } = namesIn(entry)
@@ -47,34 +54,28 @@ export function NameBox({
   const [isOpen, setIsOpen] = useState(false)
   const [found, setFound] = useState<Found | null>(null)
   const [marked, setMarked] = useState<string | null>(null)
-  /** With what was chosen others see the record too: said before it is saved. */
-  const [isShared, setIsShared] = useState(false)
   const box = useRef<HTMLInputElement>(null)
   const listId = useId()
   const wanted = JSON.stringify([typed.trim(), beside])
   const isOwn = found?.of === wanted
   const options = found?.options?.options ?? []
   const at = isOwn ? options.findIndex(({ id }) => id === marked) : -1
-  const exact = (all: readonly CellOption[]): CellOption | null => {
-    const same = all.filter(({ label }) => foldKey(label) === foldKey(typed))
-    return typed.trim() !== '' && same.length === 1 ? (same[0] ?? null) : null
-  }
-  const choose = ({ id, label, shares }: CellOption): void => {
+  const choose = ({ id, label }: CellOption): void => {
     names?.set(id, label)
-    setIsShared(shares === true && column?.write?.shares === true)
     setMarked(null)
     if (!isMany) {
       onEntry(entryOfNames([id]))
       setIsOpen(false)
-    } else onEntry(entryOfNames(ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id]))
+    } else if (!ids.includes(id)) onEntry(entryOfNames([...ids, id]))
+    // Whoever types a number wants it there; only a press on the list as it is takes one out.
+    else onEntry(entryOfNames(typed.trim() === '' ? ids.filter((one) => one !== id) : ids))
   }
 
-  const latest = useRef({ choose, exact, beside, column, find, typed })
+  const latest = useRef({ beside, column, find, typed })
   useEffect(() => {
-    latest.current = { choose, exact, beside, column, find, typed }
+    latest.current = { beside, column, find, typed }
   })
-  // Also once the box was left: what is typed there may be the whole name of one.
-  const isAsked = (isOpen || typed.trim() !== '') && beside !== null && !readOnly
+  const isAsked = isOpen && beside !== null && !readOnly
   useEffect(() => {
     if (!isAsked) return undefined
     let isOver = false
@@ -82,10 +83,7 @@ export function NameBox({
       const now = latest.current
       if (now.find === null || now.column === undefined || now.beside === null) return
       void now.find(now.column, now.typed.trim(), now.beside).then((answer) => {
-        if (isOver) return
-        setFound({ of: wanted, options: answer })
-        const one = latest.current.exact(answer?.options ?? [])
-        if (one !== null && document.activeElement !== box.current) latest.current.choose(one)
+        if (!isOver) setFound({ of: wanted, options: answer })
       })
     }, PAUSE_MS)
     return () => {
@@ -107,8 +105,12 @@ export function NameBox({
     } else if (key === 'Enter' && (isOpen || typed.trim() !== '')) {
       // It ends the search, and does not save the record.
       event.preventDefault()
-      const one = options[at] ?? (isOwn ? exact(options) : null)
-      if (one !== null) choose(one)
+      const one = options[at]
+      if (one !== undefined) choose(one)
+      else if (typed.trim() !== '' && !event.repeat)
+        void onWhole().then((isFound) => {
+          if (isFound && !isMany) setIsOpen(false)
+        })
     } else if (key === 'Escape' && isOpen) {
       event.preventDefault()
       event.stopPropagation()
@@ -183,20 +185,16 @@ export function NameBox({
           onClick={() => {
             if (!readOnly) setIsOpen(true)
           }}
+          onFocus={() => {
+            if (isSeveral && !readOnly) setIsOpen(true)
+          }}
           onKeyDown={onKeyDown}
           onBlur={() => {
-            const one = isOwn ? exact(options) : null
-            if (one !== null) choose(one)
             setIsOpen(false)
             props.onLeave()
           }}
         />
       </div>
-      {isShared && ids.length > 0 ? (
-        <p role="status" className="form-mark">
-          {formText(locale, 'names_shared')}
-        </p>
-      ) : null}
       {isOpen && !readOnly ? (
         // A press on it leaves the keyboard in the box.
         <div

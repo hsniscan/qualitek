@@ -424,5 +424,5 @@ Yalnız ekran (`card/Box.tsx`, `card/folded-boxes.ts`; resim 10), yalnız o kiş
 
 - **Karar:** formu olmayan türün penceresi kartın cevabından (`GET .../cards/:type`) kurulur: kişinin yazabildiği alanlar, kartın kutuları ve sırasıyla. Pakete form yazılmadı, sunucunun cevabına alan eklenmedi; kurulu projeler paketi yükseltmeden görür. Formu olan tür kendi formunu kullanır.
 - Yazılamayan ve hesaplanan alan pencerede yoktur. Kartta yalnız dolu satırı çizilen gruplar (NDT yöntemleri) pencerede katlı durur, doluysa açık gelir.
-- Bağ, firma ve kişi aranarak seçilir; yarım yazılan numara hiçbir kayda çevrilmez, "Listeden seçin" denir. Çok bağlı alanda yalnız eklenen ve çıkarılan gider.
+- Bağ, firma ve kişi aranarak seçilir; bütün yazılan numara tablodaki gibi sunucuya sorulur: tek kayda uyarsa bağlanır, birden çoğuna uyarsa hangisi sorulur, hiçbirine uymazsa söylenir. Yarım yazılan hiçbir kayda çevrilmez. Kaydı bütün taraflara açan firma kaydetmeden önce sorulur. Çok bağlı alanda yalnız eklenen ve çıkarılan gider.
 - **Vazgeçilen:** boru paketine weld formu yazmak: her tür için ayrı form ister, paketi yükseltmeyen proje görmez, kart değişince ayrı düşer.
