@@ -153,18 +153,21 @@ function mayStandIn(row: FileRow, one: Standing, [holder, by]: Pair): boolean {
 }
 
 /** Whether every part of the number that the file says otherwise may be written: asked as if the person had chosen it. */
-function mayRenumber(
+export function mayRenumber(
   writer: RecordWriter,
   model: RecordModel,
   row: FileRow,
   standing: Standing,
   mayReplace: MayReplace,
+  /** That one which the program gives is another one in the row is no reason against it: it stays. */
+  staysGiven = true,
 ): boolean {
   const { update } = standing.targets
   if (update === null || !checkUpdate(writer.access, model.id, update, {}).ok) return false
   const inKey = new Set(model.key.map(({ field }) => field))
   // one the program gives stays as it is, and the rest of the row is written all the same
-  const isGiven = (path: string): boolean => givenField(model.fields.get(path)) !== null
+  const isGiven = (path: string): boolean =>
+    staysGiven && givenField(model.fields.get(path)) !== null
   const parts = new Map([...row.cells].filter(([path]) => inKey.has(path) && !isGiven(path)))
   const beside = {
     model,

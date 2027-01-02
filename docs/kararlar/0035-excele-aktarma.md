@@ -130,6 +130,34 @@ interface OpenedMarks {
 
 Görünümün cevabına `exports: { columns: readonly string[] } | null` eklenir: aktarılabilen yollar, görünümün sırasıyla; `null` ise düğme çizilmez. Ekran kişisel düzeni bunun üstüne uygular.
 
+### 8a. Karşılaştırmanın sözleşmesi (6-6c1 ile 6-6c2 arasında)
+
+Tipler `libs/engine/src/records/import/contract.ts` içindedir; rota bugünküdür (`POST /records/:type/import/compare`). `own` taşımayan satırın cevabı değişmez.
+
+```ts
+// istekte satır başına, isteğe bağlı
+interface OwnRow {
+  mark: string // dosyadaki haliyle; ekran açamamış olsa da gider
+  touched: readonly string[] // dokunulmuş yollar; işareti tanınmayan satırda bütün yollar
+  answer?: { do: 'renumber' } | { do: 'new' } | { do: 'other'; id: string } // `moved` sorusunun cevabı
+}
+// cevapta
+is: 'moved' // id, version, key: işaretin kaydı, bugünkü haliyle
+  canRenumber: boolean; canOpen: boolean
+  holders: { id; version; key }[] // yazılan numaranın bugünkü, kişinin gördüğü sahibi
+lost?: true // her cevapta olabilir: işaret tanınmadı; gerisi numaraya göre verilen olağan cevaptır
+takenOut?: { path; links: { id; key }[] }[] // çoklu bağdan çıkarılmış, yerinde kalan numaralar ("same" ile de gelir)
+cells[].changedSince: true; cells[].sinceUnknown?: true // aktarıldıktan sonra değişmiş; değişmediği bilinmiyor
+```
+
+- **Ekranın göndereceği:** dokunulmuş satırın bütün dolu hücreleri, dokunulmamışlar da (yeni kayıt onlarla açılır). Yazarken yalnız cevabın söylediği hücreler gider; var olan kayıtta dokunulmamış hücre cevapta hiç yoktur.
+- **`moved`:** hiçbir şey işaretli gelmez. Kişi seçince aynı satır `answer` ile yeniden sorulur ve olağan cevabı alır (`differs`, `new`, `same` ...). Seçim artık geçerli değilse yine `moved` gelir. `holders` doluyken `canRenumber` ile `canOpen` hep `false`'tur. `new` cevabından sonra `similar` sorusu olağan yoldan (`as`) sorulur.
+- **`lost`:** satır işaretsiz gelir; ayrı bir cevap istemez. Numara yalnız bugünkü numaralarda aranır, eskilerde aranmaz.
+- **İşaretsiz gelecek hücre:** `changedSince` olan her hücre. `sinceUnknown` yalnız söylenecek sözü değiştirir.
+- **Ekranın kendisinin söyleyeceği:** dokunulmuş ama boş hücre (6-6d), yüklenmeyen sütun, kesilmiş metin. Sunucu boş hücre için bir şey demez.
+- İkinci girişin (`then`) satırı `own` taşımaz: işaret ilk türündür.
+- Aynı izin dosyada kaç satırda olduğunu, numarası değiştirilmemiş kopyayı ve karışmış sütunu ekran bulur.
+
 ## 9. Hız
 
 30.000 kayıt ve bütün sütunlar hedefi 60 saniye, 100.000 kayıt 4 dakikadır; arada ekran donmaz. Ölçülmeden söz verilmez. Dokunulmamış dosyanın karşılaştırılması sunucuya gitmediği için okuma süresi kadardır.
@@ -166,6 +194,15 @@ Görünümün cevabına `exports: { columns: readonly string[] } | null` eklenir
 - **Sütunların yeri (§5'in ilk paragrafı) 6-6c'den buraya alındı.** Proje ve tür A1'dekiyle aynıysa sütunlar yoldan eşlenir (`mapByPaths`, `import/mapping.ts`); başka projenin ya da türün dosyası şimdilik olağan dosyadır, uyarı ve ret 6-6c'dedir. "Sütunlar" adımı görünür, cevap beklemez. Yüklenmeyen sütunlar "Yazılmasın" gelir ve sayılır. Aynı yol iki sütundaysa ikisi de, kişinin eklediği sütunun başlığı yeri dolu bir sütunu gösteriyorsa o sütun sorulur. Saklanan eşlemeler bu dosyada ne okunur ne yazılır.
 - Gerçek Excel'de denendi (uydurma 300 satır): açılır, süzgeçten sıralama gizli A sütununu da taşır, kaydedilen dosyada hiçbir hücre değişmiş görünmez.
 - Hız (Node'da, yalnız dosyanın yazılması): 20.000 satır x 60 sütun 19 sn; 100.000 satır için kabaca 1,5 dakika beklenir, ölçülmedi.
+
+## 6-6c1'in notları (geri yüklemenin sunucusu)
+
+- Dosyalar: `records/import/compare-own.ts` (işaretten kayıt, satırın iki okunuşu), `compare-moved.ts` (satır hangi kayıttır), `compare-after.ts` (aktarıldıktan sonra ne değişmiş). İşareti `CompareParts.openMark` açar; api onu `export-marks.ts` ile bağlar.
+- **Numarasına dokunulan satır iki kez okunur:** bir kez kaydının değişikliği olarak (yalnız dokunulmuş hücreler, yanında kaydın bugünkü bağları), bir kez dosyanın gösterdiği satır olarak (yeni kayıt için). `holders` iki okunuşun numarasıyla da aranır; ikisi yalnız kayıt arada taşındıysa ayrılır.
+- **Yeni kayıtta dokunulmamış bağ adıyla değil, aktarma anında gösterdiği kayıtla açılır** (geçmişten). ISO-1 adı arada başka izometriye geçtiyse kopya yanlış yere açılmaz. O kayıt artık yoksa ya da görünmüyorsa yazı metin olarak kalır; numaranın parçasıysa kayıt açılamaz. Dayandığı bağa dokunulduysa (izometri değişti, spool aynı) yazıldığı gibi aranır.
+- **Var olan kayıtta** izometri değiştirilip spool'a dokunulmadıysa spool eski kaydında kalır (§5: dokunulmamış parça fark değildir); yazıcı uyuşmayan bağı reddeder, sessiz bir şey olmaz.
+- "Bilinmiyor" üç yerdedir: yerdeki değişiklik kişinin görmediği bir bağsa, işaret tanınmadıysa, `other` ile başka kayıt seçildiyse (dosya onu hiç göstermedi).
+- Sürdürülen yüklemenin kendi yazdığı "sonradan değişmiş" sayılmaz. Yarım kalan yüklemede açılmış kopya yeniden sorulur ve `holders` içinde gelir.
 
 ## Kabul ölçütleri
 

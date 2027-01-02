@@ -22,7 +22,20 @@ import type { Cell, CompareRequest } from './contract.ts'
 
 type Asked = CompareRequest['rows'][number]
 
-export interface FileRow extends Omit<Asked, 'cells'> {
+/** A row as it is looked up; an own one is looked up in a way of its own (compare-own.ts). */
+export interface AskedRow extends Omit<Asked, 'own'> {
+  /** Of an own row: the only cells that count where the record is there. */
+  readonly touched?: ReadonlySet<string>
+  /** What its record points to where the row says nothing of it: path -> id. */
+  readonly beside?: ReadonlyMap<string, string>
+  /** Cells that are known better than by their text. */
+  readonly known?: ReadonlyMap<string, Cell>
+  /** No other link stands in for one that the row leaves out. */
+  readonly isOfRecord?: boolean
+}
+
+export interface FileRow extends Omit<Asked, 'cells' | 'own'> {
+  readonly touched?: ReadonlySet<string>
   readonly cells: Map<string, Cell>
   /** Links the file does not know: another one stood in for them, here or already in the file (it has its number). */
   readonly stoodIn: ReadonlySet<string>
@@ -64,16 +77,22 @@ export interface Found {
 }
 
 /** The cells as they are compared: where nothing is said of a link another one stands in for, that one is asked. */
-export function fileRow({ row, as, cells }: Asked, standIn: CompareRequest['standIn']): FileRow {
+export function fileRow(
+  { row, as, cells, touched, beside, known, isOfRecord = false }: AskedRow,
+  standIn: CompareRequest['standIn'],
+): FileRow {
   const own = new Map(Object.entries(cells))
-  const given = Object.entries(standIn).flatMap(([holder, by]): [string, Cell][] => {
-    const cell = own.get(by)
-    return own.has(holder) || cell === undefined ? [] : [[holder, cell]]
-  })
-  for (const [holder, cell] of given) own.set(holder, cell)
+  const given = Object.entries(isOfRecord ? {} : standIn).flatMap(
+    ([holder, by]): [string, Cell][] => {
+      const cell = own.get(by)
+      return own.has(holder) || cell === undefined ? [] : [[holder, cell]]
+    },
+  )
+  for (const [path, cell] of [...given, ...(known ?? [])]) own.set(path, cell)
   return {
     ...{ row, as, cells: own, stoodIn: new Set(given.map(([holder]) => holder)) },
-    ...{ links: new Map(), lists: new Map(), many: new Map(), lost: new Map() },
+    ...{ links: new Map(beside), lists: new Map(), many: new Map(), lost: new Map() },
+    ...(touched === undefined ? {} : { touched }),
     onStandIn: new Map(),
   }
 }
@@ -396,7 +415,11 @@ export async function findLinks(
   writer: RecordWriter,
   grant: RecordGrant<'read'>,
   model: RecordModel,
-  { rows: asked, opens, standIn }: CompareRequest,
+  {
+    rows: asked,
+    opens,
+    standIn,
+  }: Pick<CompareRequest, 'opens' | 'standIn'> & { readonly rows: readonly AskedRow[] },
   /** Of the definition, whether it works in this file or not. */
   pairs: Readonly<Record<string, string>>,
 ): Promise<Found> {

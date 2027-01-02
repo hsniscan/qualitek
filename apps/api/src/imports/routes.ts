@@ -6,6 +6,7 @@ import type { Logger } from '../logger.ts'
 import { createAtOnce, type AtOnce } from '../projects/at-once.ts'
 import type { ChangeSlots } from '../projects/change-slots.ts'
 import type { ProjectRouteDeps } from '../projects/project-route.ts'
+import type { ExportMarks } from '../records/export-marks.ts'
 import { mappingRoutes } from './mapping-routes.ts'
 import { runRoutes } from './run-routes.ts'
 import { partyRoutes } from './party-routes.ts'
@@ -17,6 +18,8 @@ export interface ImportRouteDeps {
   readonly logger: Logger
   /** The places of all requests that write many records. */
   readonly allBatches: ChangeSlots
+  /** Of the files that were taken out of a table (decision 0035 §4). */
+  readonly marks: ExportMarks
 }
 export type ImportRoute = (
   app: Hono<AuthEnv>,

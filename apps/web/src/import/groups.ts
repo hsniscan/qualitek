@@ -126,6 +126,9 @@ export function groupOf(answer: RowAnswer, owner: string | undefined): Group {
       if (tickable(answer).length === 0) return 'same'
       if (isElsewhere(answer, owner)) return 'elsewhere'
       return answer.formerKey === null ? 'differs' : 'former'
+    // only a row with `own` is answered so, and none is sent yet (6-6c2)
+    case 'moved':
+      return 'refused'
     default:
       return answer.is
   }

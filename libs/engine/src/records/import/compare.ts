@@ -28,16 +28,24 @@ import { clockOf } from '../read/clock.ts'
 import { readStanding } from '../write/standing.ts'
 import type { Standing } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
+import { common, refused, whose } from './compare-answer.ts'
+import type { Pointed } from './compare-answer.ts'
 import { compareCells, groupHas, saidBy, seesPath } from './compare-cells.ts'
 import { doubtsOfRow } from './compare-doubts.ts'
+import type { After } from './compare-after.ts'
 import { foldOf, hadNumber, haveNumber, inBin, numberOf } from './compare-numbers.ts'
-import type { Numbered } from './compare-numbers.ts'
+import type { Numbered, NotNumbered } from './compare-numbers.ts'
+import { plansOf, settleOwn } from './compare-moved.ts'
+import type { Looked } from './compare-moved.ts'
+import { readOwn, takenOut, touchedOnly } from './compare-own.ts'
+import type { OpenMark } from './compare-own.ts'
 import { findLinks } from './compare-rows.ts'
-import type { FileRow } from './compare-rows.ts'
+import type { AskedRow, FileRow } from './compare-rows.ts'
 import { changedSince } from './compare-since.ts'
 import type { Since } from './compare-since.ts'
 import { findSimilar } from './compare-similar.ts'
 import type {
+  ChangedCell,
   CompareAnswer,
   CompareRequest,
   CompareResponse,
@@ -60,6 +68,8 @@ export interface CompareParts {
     writer: Pick<RecordWriter, 'at' | 'userId'>,
     asked: { readonly runId: string; readonly type: string },
   ) => Promise<string | null | undefined>
+  /** Opens the marks of a file that was taken out of the type (decision 0035 §4). */
+  readonly openMark: OpenMark
 }
 export interface CompareAsked {
   readonly type: string
@@ -76,33 +86,6 @@ const isStandIn = (asked: CompareRequest['standIn'], { standIn }: Entry): boolea
     (all.length === Object.keys(standIn).length &&
       all.every(([holder, by]) => Object.hasOwn(standIn, holder) && standIn[holder] === by))
   )
-}
-
-const common = (row: FileRow): Pick<CompareAnswer, 'row' | 'links' | 'many' | 'doubts'> => ({
-  row: row.row,
-  links: {
-    ...Object.fromEntries(row.links),
-    // some of the links would look like all the cell says
-    ...Object.fromEntries([...row.lists].filter(([path]) => !row.many.has(path))),
-  },
-  many: [...row.many].flatMap(([path, all]) => all.map((one) => ({ path, ...one }))),
-  doubts: [],
-})
-const refused = (
-  row: FileRow,
-  code: ImportRowCode,
-  fields: readonly ImportFieldError[] = [],
-): CompareAnswer => ({ ...common(row), texts: {}, kept: [], is: 'refused', code, fields })
-
-/** The company told with a record; `sees`: the person sees the field that says it, there. */
-const whose = (
-  { partyField }: RecordModel,
-  sees: (path: string) => boolean,
-  party: (field: string) => JsonValue | undefined,
-): Pick<Extract<CompareAnswer, { readonly is: 'new' }>, 'party'> => {
-  if (partyField === null) return {}
-  const id = sees(partyField) ? party(partyField) : null
-  return { party: typeof id === 'string' ? id : null }
 }
 
 /** The row as a request to open a record says it. */
@@ -230,26 +213,21 @@ export function checkNew(
   return { code: 'validation_failed', fields, texts, kept, owner: null }
 }
 
-interface Pointed {
-  readonly row: FileRow
-  readonly number: Numbered
-  readonly id: string
-  readonly by: 'number' | 'former' | 'choice'
-}
-
 function answerThere(
   writer: RecordWriter,
-  { row, number, by }: Pointed,
+  { row, number, by, own }: Pointed,
   now: { readonly model: RecordModel; readonly standing: Standing | undefined },
   { mayReplace }: CompareParts,
   {
     since,
+    after,
     clock,
     left,
     open,
     askerOf,
   }: {
     readonly since: Since
+    readonly after: After
     readonly clock: Clock
     readonly left: ReadonlyMap<string, readonly string[]>
     readonly open: ReadonlyMap<string, PlaceOpen> | null
@@ -258,7 +236,15 @@ function answerThere(
 ): CompareAnswer {
   const { model, standing } = now
   if (standing === undefined || standing.inBin) return refused(row, 'not_found')
-  const beside = { model, standing, mayReplace, byNumber: by === 'number', left, open, askerOf }
+  const beside = {
+    model,
+    standing,
+    mayReplace,
+    byNumber: by === 'number' || by === 'mark',
+    left,
+    open,
+    askerOf,
+  }
   const found = compareCells(writer, row, beside)
   const { cells, locked, kept, texts, wrong, isShut, stands, waits, withdraws } = found
   if (wrong.length > 0) return refused(row, 'validation_failed', wrong)
@@ -268,13 +254,21 @@ function answerThere(
     ...{ ...common(row), texts, kept, id, version, key },
     doubts: doubtsOfRow(writer, model, row, clock, { standing, cells }),
     ...whose(model, standing.view.shows, (field) => standing.data[field]),
+    ...(own === undefined ? {} : takenOut(model, row, own, after)),
+  }
+  const sinceOf = (path: string): Pick<ChangedCell, 'changedSince' | 'sinceUnknown'> => {
+    if (row.touched === undefined) return { changedSince: since(id, path) }
+    // of another record than that of the mark the file has shown nothing
+    const became = own === undefined ? 'unknown' : after.became(id, own.seq, path)
+    if (became === 'unknown') return { changedSince: true, sinceUnknown: true }
+    return { changedSince: became === 'changed' }
   }
   const untold = [cells, locked, stands, waits, withdraws].every(({ length }) => length === 0)
   if (untold && row.many.size === 0) return { ...told, is: 'same' }
   return {
     ...{ ...told, is: 'differs', locked },
-    formerKey: by === 'former' ? number.key : null,
-    cells: cells.map((cell) => ({ ...cell, changedSince: since(id, cell.path) })),
+    formerKey: by === 'former' ? (number?.key ?? null) : null,
+    cells: cells.map((cell) => ({ ...cell, ...sinceOf(cell.path) })),
     ...(open === null ? {} : { stands, waits, withdraws }),
   }
 }
@@ -297,29 +291,52 @@ export async function compareRows(
   const operation = runId === null ? null : await parts.operationOf(tx, writer, { runId, type })
   if (operation === undefined) return { ok: false, code: 'not_found' }
 
-  const found = await findLinks(tx, writer, grant, model, file, entry.standIn)
+  const { openMark } = parts
+  const own = await readOwn(tx, writer, model, file.rows, { openMark, operation })
+  const plans = await plansOf(tx, writer, grant, model, file.rows, own)
+  const asked = {
+    ...file,
+    rows: plans.flatMap(({ change, shown }) => [change, shown].flatMap((one) => one ?? [])),
+  }
+  const found = await findLinks(tx, writer, grant, model, asked, entry.standIn)
+  const looked = found.rows.values()
+  const next = (one: AskedRow | null): FileRow | null =>
+    one === null ? null : (looked.next().value ?? null)
+  const rows = plans.map(({ change, shown, own }): Looked => ({
+    own,
+    change: next(change),
+    shown: next(shown),
+  }))
+
   const answers = new Map<FileRow, CompareAnswer>()
   const numbered: { row: FileRow; number: Numbered }[] = []
-  for (const row of found.rows) {
+  const unnumbered = (row: FileRow, { code, fields }: NotNumbered): CompareAnswer => {
+    const isParty = fields.some(({ code }) => code === 'party_unknown')
+    return refused(row, isParty ? 'party_unknown' : code, fields)
+  }
+  for (const { own, shown: row } of rows) {
+    if (own !== null || row === null) continue
     const number = numberOf(writer, model, row, found)
     if ('key' in number) numbered.push({ row, number })
-    else {
-      const isParty = number.fields.some(({ code }) => code === 'party_unknown')
-      answers.set(row, refused(row, isParty ? 'party_unknown' : number.code, number.fields))
-    }
+    else answers.set(row, unnumbered(row, number))
   }
-  const pointed = await point(tx, writer, grant, numbered)
+  const mayOpen = !entry.isUpdate && access.record(type, 'create') !== null
+  const beside = { model, mayOpen, found, mayReplace: parts.mayReplace, unnumbered }
+  const settled = await settleOwn(tx, writer, grant, rows, beside)
+  for (const [row, answer] of settled.answers) answers.set(row, answer)
+  numbered.push(...settled.opened)
+  const among = numbered.filter(({ row }) => !settled.opened.some((one) => one.row === row))
+  const pointed = [...settled.pointed, ...(await point(tx, writer, grant, among))]
   const clock = (await clockOf(tx, writer)) ?? clockAt(new Date(), 'UTC')
   await answerPointed(tx, writer, {
-    ...{ model, pointed, operation, parts, answers, clock },
+    ...{ model, pointed, operation, parts, answers, clock, after: own.after },
     proposes: file.proposes === true,
   })
 
   const fresh = numbered.filter(({ row }) => !answers.has(row))
-  const mayOpen = !entry.isUpdate && access.record(type, 'create') !== null
-  const asked = { model, standIn: entry.standIn, mayReplace: parts.mayReplace, found, operation }
+  const near = { model, standIn: entry.standIn, mayReplace: parts.mayReplace, found, operation }
   const gives = numbersBrought(model, entry)
-  const similar = await findSimilar(tx, writer, asked, mayOpen ? fresh : [])
+  const similar = await findSimilar(tx, writer, near, mayOpen ? fresh : [])
   const binned = await inBin(
     tx,
     writer,
@@ -348,10 +365,11 @@ export async function compareRows(
   }
   return {
     ok: true,
-    rows: found.rows.map((row) => {
-      const answer = answers.get(row)
+    rows: rows.map(({ own, change, shown }) => {
+      const answer = [shown, change].flatMap((row) => (row && answers.get(row)) ?? [])[0]
       if (answer === undefined) throw new Error('import: a row without an answer')
-      return answer
+      const isLost = own === null && shown?.touched !== undefined
+      return isLost ? { ...answer, lost: true } : answer
     }),
   }
 }
@@ -381,7 +399,8 @@ async function point(
   ]
   const today = by(await haveNumber(tx, writer, grant, folds(free)), 'number', free)
   const known = new Set(today.map(({ row }) => row))
-  const left = free.filter(({ row }) => !known.has(row))
+  // what an own row had before says nothing: its own record is not known, and another one is not meant
+  const left = free.filter(({ row }) => !known.has(row) && row.touched === undefined)
   return [
     ...chosen,
     ...today,
@@ -394,13 +413,15 @@ async function answerPointed(
   writer: RecordWriter,
   {
     model,
-    pointed,
+    pointed: all,
     operation,
     parts,
     answers,
     clock,
     proposes,
+    after,
   }: {
+    readonly after: After
     readonly model: RecordModel
     readonly pointed: readonly Pointed[]
     readonly operation: string | null
@@ -410,6 +431,7 @@ async function answerPointed(
     readonly proposes: boolean
   },
 ): Promise<void> {
+  const pointed = all.map((one) => ({ ...one, row: touchedOnly(one.row), asked: one.row }))
   const ids = [...new Set(pointed.map(({ id }) => id))]
   if (ids.length === 0) return
   const standing = await readStanding(tx, writer, {
@@ -427,10 +449,10 @@ async function answerPointed(
   for (const one of pointed) {
     const now = { model, standing: standing.get(one.id) }
     const beside = {
-      ...{ since, clock, left: left.get(one.row) ?? new Map<string, readonly string[]>() },
+      ...{ since, after, clock, left: left.get(one.row) ?? new Map<string, readonly string[]>() },
       ...{ open: open && (open.get(one.id) ?? NOTHING_OPEN), askerOf },
     }
-    answers.set(one.row, answerThere(writer, one, now, parts, beside))
+    answers.set(one.asked, answerThere(writer, one, now, parts, beside))
   }
 }
 

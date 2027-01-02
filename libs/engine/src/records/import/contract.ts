@@ -239,6 +239,29 @@ export type Cell =
   | { readonly ref: string; readonly chosen?: Readonly<Record<string, string>> | undefined }
   | { readonly text: string }
 
+/**
+ * Of a row of a file that was taken out of this table (decision 0035 §5). The mark is opened by the server and gives no
+ * right: whoever sends a wrong list of `touched` only says another thing of their own file.
+ */
+export interface OwnRow {
+  /** As it stands in the file, also where the page could not open it. */
+  readonly mark: string
+  /**
+   * Paths of cells that are not as they were taken out; of a mark that is not known, every path. A record that is there
+   * is compared in these alone; a new one is opened with all cells.
+   */
+  readonly touched: readonly string[]
+  /** What the person said to `moved`. What is not open to them (any more) is answered with `moved` again. */
+  readonly answer?: MovedAnswer | undefined
+}
+export type MovedAnswer =
+  /** The record of the mark gets the number of the row. */
+  | { readonly do: 'renumber' }
+  /** A record of its own, with all cells of the row. */
+  | { readonly do: 'new' }
+  /** One of `holders` is changed; of the row only what was touched. */
+  | { readonly do: 'other'; readonly id: string }
+
 /** POST /records/:type/import/compare. Only reads. */
 export interface CompareRequest {
   readonly importId: string
@@ -259,6 +282,7 @@ export interface CompareRequest {
     /** One of `similar` that the person chose. */
     readonly as: string | null
     readonly cells: Readonly<Record<string, Cell>>
+    readonly own?: OwnRow | undefined
   }[]
 }
 
@@ -279,8 +303,13 @@ export interface ChangedCell {
    */
   readonly drops?: readonly string[]
   readonly wasEmpty: boolean
-  /** This upload wrote it, and another operation changed it since. */
+  /**
+   * This upload wrote it, and another operation changed it since. Of an own row: it was changed since the file was
+   * taken out, or nobody can say (`sinceUnknown`).
+   */
   readonly changedSince: boolean
+  /** Only with `changedSince`, of an own row: the person is not told of its changes, or the file never showed it. */
+  readonly sinceUnknown?: true
   /** It will wait for the main contractor: in an empty place others fill, or together with a value that is replaced. */
   readonly approval: 'fill' | 'replace' | null
   /** Only when it `proposes`, and another value waits there: it is taken back for this one. */
@@ -317,6 +346,19 @@ interface Compared {
   }[]
   readonly kept: readonly { readonly path: string; readonly text: string }[]
   readonly doubts: readonly { readonly path: string; readonly rule: string }[]
+  /**
+   * The mark of the row is not known: its record is gone, closed to the person or was never there, which is not said.
+   * The rest is the answer to the row by its number of today. Nothing of it is chosen beforehand.
+   */
+  readonly lost?: true
+  /**
+   * Only of an own row, and only when there is any: links of a list that the person took out of a touched cell and that
+   * still stand. An upload only adds, so they stay.
+   */
+  readonly takenOut?: readonly {
+    readonly path: string
+    readonly links: readonly { readonly id: string; readonly key: string }[]
+  }[]
 }
 interface Whose {
   /**
@@ -341,6 +383,21 @@ export type CompareAnswer = Compared &
     /** One with the number is in the bin. */
     | (Whose & { readonly is: 'binned'; readonly key: string })
     | (Found & { readonly is: 'same' })
+    /**
+     * Only of an own row: `id`, `version` and `key` are the record of its mark as it is today, and the number in the row
+     * was touched and is not its number. The person says what it is (`own.answer`).
+     */
+    | (Found & {
+        readonly is: 'moved'
+        readonly canRenumber: boolean
+        readonly canOpen: boolean
+        /** Who has the number today, as far as the person sees: then neither of the two above is open. */
+        readonly holders: readonly {
+          readonly id: string
+          readonly version: number
+          readonly key: string
+        }[]
+      })
     | (Found & {
         readonly is: 'differs'
         /** It was found by a number it had. */

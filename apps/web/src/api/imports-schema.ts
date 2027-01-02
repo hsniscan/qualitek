@@ -133,6 +133,11 @@ const compared = {
   many: z.array(z.object({ path: text, text, ids: z.array(text) })),
   kept: z.array(z.object({ path: text, text })),
   doubts: z.array(z.object({ path: text, rule: text })),
+  /** Of a row of a file that was taken out of the table (decision 0035 §8a). */
+  lost: z.optional(z.literal(true)),
+  takenOut: z.optional(
+    z.array(z.object({ path: text, links: z.array(z.object({ id: text, key: text })) })),
+  ),
 }
 const whose = { party: z.optional(orNull) }
 const found = { ...compared, ...whose, id: text, version: count, key: text }
@@ -155,6 +160,13 @@ export const compareAnswerSchema = z.discriminatedUnion('is', [
   z.object({ ...found, is: z.literal('same') }),
   z.object({
     ...found,
+    is: z.literal('moved'),
+    canRenumber: z.boolean(),
+    canOpen: z.boolean(),
+    holders: z.array(z.object({ id: text, version: count, key: text })),
+  }),
+  z.object({
+    ...found,
     is: z.literal('differs'),
     formerKey: orNull,
     cells: z.array(
@@ -166,6 +178,7 @@ export const compareAnswerSchema = z.discriminatedUnion('is', [
         drops: z.optional(z.array(text)),
         wasEmpty: z.boolean(),
         changedSince: z.boolean(),
+        sinceUnknown: z.optional(z.literal(true)),
         approval: z.nullable(z.enum(['fill', 'replace'])),
         /** Another value waits there, and goes for this one (decision 0034 §7). */
         waited: z.optional(z.object({ asked: side, by: askedBy })),
