@@ -278,6 +278,7 @@ export function twoServer({
     ...{ openCompany: none, opens: none },
     checkUndo: (_, id) =>
       send(['check', (runs.get(id) as Run).view.type, 0], () => {
+        if (runs.get(id)?.view.status === 'undone') return fail('already_undone')
         const changed = (runs.get(id) as Run).before.flatMap((was) =>
           [...was].filter(([one, old]) => all.get(one)?.version !== (old?.version ?? 0) + 1),
         )

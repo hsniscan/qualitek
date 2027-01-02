@@ -1101,6 +1101,10 @@ export function createImportSession({
     [state.then?.run ?? null, state.run].flatMap((run) =>
       run === null || run.status === 'undone' ? [] : [run],
     )
+  const toldOfUndoing = (now: ImportRunView): void => {
+    if (now.id === state.run?.id) set({ run: now })
+    else setThen({ run: now })
+  }
   /** Left as they are by an upload that was undone before the other one could be. */
   let keptSoFar: UndoResponse['skipped'] = []
   /** Asks first, and writes nothing: `undo.changedSince` is what the person is told before they say yes. */
@@ -1109,8 +1113,14 @@ export function createImportSession({
       const runs = toUndo()
       if (runs.length === 0) return
       let changedSince = 0
-      for (const { id } of runs) {
+      for (const run of runs) {
+        const { id } = run
         const answer = await checkUndo(tools, id)
+        // In another tab, or its last answer never came: on with the other one.
+        if (!answer.ok && answer.error.code === 'already_undone') {
+          toldOfUndoing({ ...run, status: 'undone', nextUndo: null })
+          continue
+        }
         const isRefused = answer.ok ? !answer.data.ok : answer.error.code === 'forbidden'
         if (isRefused || !answer.ok) {
           // With a no to one of them neither is undone.
@@ -1119,7 +1129,14 @@ export function createImportSession({
         }
         changedSince += answer.data.changedSince
       }
-      set({ reason: null, undo: { changedSince, skipped: [], partiesLeft: 0 } })
+      const isOver = toUndo().length === 0
+      set({
+        ...{
+          reason: null,
+          undo: { changedSince, skipped: isOver ? keptSoFar : [], partiesLeft: 0 },
+        },
+        ...(isOver ? { phase: 'undone', isCompanyLeft: false } : {}),
+      })
     })
   const undo = (): Promise<void> =>
     act(UNDONE_FROM, async () => {
@@ -1131,15 +1148,11 @@ export function createImportSession({
       let behind = 0
       set({ phase: 'undoing', reason: null, progress: { done: 0, total } })
       for (const run of runs) {
-        const told = (now: ImportRunView): void => {
-          if (run.id === state.run?.id) set({ run: now })
-          else setThen({ run: now })
-        }
         const parts = run.lastPart ?? 0
         const answer = await undoRun(tools, run, (undone) => {
           const progress = { done: behind + parts - (undone.run.nextUndo ?? 0), total }
           const skipped = [...keptSoFar, ...undone.skipped]
-          told(undone.run)
+          toldOfUndoing(undone.run)
           set({ progress, undo: { changedSince, skipped, partiesLeft: undone.partiesLeft } })
         })
         if (!answer.ok) {
@@ -1147,7 +1160,7 @@ export function createImportSession({
           set({ phase, reason: answer.error.code, progress: null })
           return
         }
-        told(answer.data.run)
+        toldOfUndoing(answer.data.run)
         keptSoFar = [...keptSoFar, ...answer.data.skipped]
         behind += parts
       }
