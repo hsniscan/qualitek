@@ -14,7 +14,7 @@ import { isEmpty } from '../model/values.ts'
 import { writtenField } from '../read/write-options.ts'
 import { knownRecords, readFacts } from '../write/facts.ts'
 import { readStanding } from '../write/standing.ts'
-import type { Standing } from '../write/standing.ts'
+import type { Standing, StandingLink } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import { changesAfter } from './compare-after.ts'
 import type { After } from './compare-after.ts'
@@ -22,7 +22,7 @@ import { isPartyTold } from './compare-called.ts'
 import { numberOf } from './compare-numbers.ts'
 import type { Numbered, NotNumbered } from './compare-numbers.ts'
 import { isId } from './compare-rows.ts'
-import type { AskedRow, FileRow, Found } from './compare-rows.ts'
+import type { AskedRow, FileRow, Follows, Found } from './compare-rows.ts'
 import type { Cell, CompareAnswer, CompareRequest, OwnRow } from './contract.ts'
 
 /** What the mark of a row says to the server; null: it is none of this type and project. */
@@ -53,6 +53,11 @@ const isBlank = (cell: Cell | undefined): boolean => {
   return 'value' in cell && isEmpty(cell.value)
 }
 
+const linkAt = ({ links }: Standing, path: string): StandingLink | undefined =>
+  links?.find(({ field }) => field === path)
+const stands = (standing: Standing, path: string): boolean =>
+  linkAt(standing, path) !== undefined || !isEmpty(standing.data[path])
+
 export async function readOwn(
   tx: ScopedDb,
   writer: RecordWriter,
@@ -76,7 +81,8 @@ export async function readOwn(
     const parts = inKey.filter((path) => touched.has(path))
     return {
       ...{ standing: there, seq: mark.seq, touched, isNumberTouched: parts.length > 0 },
-      isNumberEmptied: parts.some((path) => isBlank(cells[path])),
+      // where nothing stands nothing is taken away
+      isNumberEmptied: parts.some((path) => isBlank(cells[path]) && stands(there, path)),
       answer: own.answer,
     }
   })
@@ -89,14 +95,48 @@ export async function readOwn(
   return { found, after: await changesAfter(tx, writer, model, operation, since) }
 }
 
+/**
+ * Links of the number that were not touched, but stand on another part of it that was: the piece of the one sheet is
+ * none of another sheet. They are looked for by the name in the file, as if they had been touched.
+ */
+function followsOf(
+  models: RecordWriter['models'],
+  model: RecordModel,
+  { cells }: Asked,
+  { standing, touched }: OwnFound,
+): ReadonlyMap<string, Follows> {
+  const inKey = new Set(model.key.map(({ field }) => field))
+  const seen = (path: string): string | undefined => {
+    const link = linkAt(standing, path)
+    return link?.isSeen === true ? link.target : undefined
+  }
+  return new Map(
+    [...inKey].flatMap((path) => {
+      if (touched.has(path) || isBlank(cells[path]) || !standing.view.shows(path)) return []
+      const by = narrowedBy(models, model, path)?.by ?? []
+      const on = by.filter((one) => inKey.has(one) && touched.has(one) && !isBlank(cells[one]))
+      if (on.length === 0) return []
+      return [[path, { id: seen(path), on: new Map(on.map((one) => [one, seen(one)])) }]]
+    }),
+  )
+}
+
 /** The row as a change of its record. */
-export function asChange({ row, cells }: Asked, own: OwnFound): AskedRow {
-  const { standing, touched } = own
+export function asChange(
+  models: RecordWriter['models'],
+  model: RecordModel,
+  asked: Asked,
+  own: OwnFound,
+): AskedRow {
+  const { row, cells } = asked
+  const { standing } = own
+  const follows = followsOf(models, model, asked, own)
+  const touched = new Set([...own.touched, ...follows.keys()])
   const beside = (standing.links ?? []).filter(
     ({ field, isSeen }) => isSeen && !touched.has(field) && standing.view.shows(field),
   )
   return {
-    ...{ row, as: null, touched, isOfRecord: true },
+    ...{ row, as: null, touched, follows, isOfRecord: true },
     cells: Object.fromEntries(Object.entries(cells).filter(([path]) => touched.has(path))),
     beside: new Map(beside.map(({ field, target }) => [field, target])),
   }
@@ -163,17 +203,17 @@ export async function numberToday(
     partyPaths.map((path) => own.standing.data[path]).filter(isId),
   )
   const { parties } = await readFacts(tx, writer, { records: [], parties: theirs, people: [] })
-  return rows.map(({ row, own: { standing, touched } }) => {
+  return rows.map(({ row, own: { standing } }) => {
     const [cells, links] = [new Map<string, Cell>(), new Map(row.links)]
     const records = new Map(facts.records)
     for (const { field: path, as } of model.key) {
       const cell = row.cells.get(path)
-      if (touched.has(path)) {
+      if (row.touched?.has(path) === true) {
         if (cell !== undefined) cells.set(path, cell)
         continue
       }
       // one the person does not see still stands in the number they do see; its id is not answered
-      const link = as === 'link' ? standing.links?.find(({ field }) => field === path) : undefined
+      const link = as === 'link' ? linkAt(standing, path) : undefined
       const value: JsonValue | undefined = link?.target ?? standing.data[path]
       if (value === undefined || value === null) continue
       cells.set(path, { value })
@@ -209,7 +249,7 @@ export function takenOut(
   { standing, seq }: OwnFound,
   after: After,
 ): Pick<CompareAnswer, 'takenOut'> {
-  const all = [...row.lists].flatMap(([path, named]) => {
+  const all = [...row.lists, ...row.partly].flatMap(([path, named]) => {
     const field = model.fields.get(path)
     if (!isOpenList(field) || row.many.has(path) || !standing.view.shows(path)) return []
     const then = new Set(after.pointedTo(standing, seq, path))

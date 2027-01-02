@@ -322,3 +322,80 @@ it('opens the mark of a file itself, and tells nobody why it is not known', asyn
     expect((await ask({ mark, touched, answer: wrong }))[0]).toBe(400)
   expect((await ask({ mark, touched, seq: 1 }))[0]).toBe(400)
 })
+
+it('puts a weld on another isometric with the spool of that name there, and the writer takes it', async () => {
+  const [from, onto, far] = [randomUUID(), randomUUID(), randomUUID()]
+  const [spool, other, moving] = [randomUUID(), randomUUID(), randomUUID()]
+  const made = (type: string, id: string, values: object): Promise<unknown> =>
+    dataOf(
+      staff.page.createRecord(place.projectId, type, {
+        ...{ requestId: randomUUID(), person: staff.user.id, id, values },
+      }),
+    )
+  for (const [id, no] of [
+    [from, 'ISO-91001'],
+    [onto, 'ISO-91002'],
+    [far, 'ISO-91003'],
+  ] as const)
+    await made('isometric', id, { iso_no: no, revision: '0', erection_company: company })
+  await made('spool', spool, { company, iso: { id: from }, spool_no: 'SP-01' })
+  await made('spool', other, { company, iso: { id: onto }, spool_no: 'SP-01' })
+  const on = { iso: { id: from }, spool: { id: spool } }
+  await made('weld', moving, { company, ...on, weld_no: 'W01', weld_type: 'bw' })
+
+  const taken = await call(app, `/api/projects/${place.projectId}/records/weld/export/rows`, {
+    ...{ cookie: staff.user.cookie },
+    body: { ids: [moving], columns: ['iso', 'spool', 'weld_no', 'size_inch'] },
+  })
+  const { rows } = ((await taken.json()) as { data: { rows: readonly { mark: string }[] } }).data
+  interface Said {
+    readonly is: string
+    readonly version: number
+    readonly cells: readonly { readonly path: string; readonly next: { readonly value: unknown } }[]
+  }
+  const ask = async (iso: string, touched: readonly string[], answer?: object): Promise<Said> => {
+    const cells = {
+      ...{ iso: { ref: iso }, spool: { ref: 'SP-01' }, weld_no: { value: 'W01' } },
+      size_inch: { value: 6 },
+    }
+    const own = { mark: rows[0]?.mark, touched, ...(answer && { answer }) }
+    const file = { ...ASKED, rows: [{ row: 5, as: null, cells, own }] }
+    const [said] = rowsOf(await send(staff, file)) as readonly Said[]
+    if (said === undefined) throw new Error('no answer')
+    return said
+  }
+  // there is no such spool there
+  expect(await ask('ISO-91003', ['iso', 'size_inch'])).toMatchObject({
+    ...{ is: 'refused', code: 'key_text', fields: [{ path: 'spool', code: 'link_not_found' }] },
+  })
+  for (const touched of [
+    ['iso', 'size_inch'],
+    ['iso', 'spool', 'size_inch'],
+  ])
+    expect(await ask('ISO-91002', touched)).toMatchObject({ is: 'moved', canRenumber: true })
+
+  const said = await ask('ISO-91002', ['iso', 'size_inch'], { do: 'renumber' })
+  const changes = Object.fromEntries(said.cells.map(({ path, next }) => [path, next.value]))
+  expect(changes).toEqual({ iso: onto, spool: other, size_inch: 6 })
+  const [run, person] = [randomUUID(), staff.user.id]
+  const upload = async (path: string, body: object, method = 'POST'): Promise<unknown> => {
+    const address = `/api/projects/${place.projectId}/imports/${path}`
+    const res = await call(app, address, { method, cookie: staff.user.cookie, body })
+    const answer = (await res.json()) as { data: unknown }
+    expect(res.status, JSON.stringify(answer)).toBe(200)
+    return answer.data
+  }
+  const file = { fileName: 'list.xlsx', fileHash: 'e'.repeat(64), fileRows: 1, mappingId: null }
+  await upload(run, { person, type: 'weld', importId: 'weld_log_import', ...file }, 'PUT')
+  const row = { op: 'update', id: moving, type: 'weld', row: 5, version: said.version }
+  const links = { iso: { id: onto }, spool: { id: other } }
+  const part = {
+    person,
+    planned: 1,
+    last: true,
+    rows: [{ ...row, changes: { ...changes, ...links } }],
+  }
+  expect(await upload(`${run}/chunks/1`, part)).toMatchObject({ refused: [], kept: [] })
+  const again = await ask('ISO-91002', ['iso', 'size_inch'])
+  expect(again).toMatchObject({ is: 'same', id: moving, key: 'ISO-91002|SP-01|W01' })
+})

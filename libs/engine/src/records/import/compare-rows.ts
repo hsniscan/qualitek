@@ -30,12 +30,23 @@ export interface AskedRow extends Omit<Asked, 'own'> {
   readonly beside?: ReadonlyMap<string, string>
   /** Cells that are known better than by their text. */
   readonly known?: ReadonlyMap<string, Cell>
+  /** Touched only because what they stand on was: each is looked up anew where that is another one by now. */
+  readonly follows?: ReadonlyMap<string, Follows>
   /** No other link stands in for one that the row leaves out. */
   readonly isOfRecord?: boolean
 }
 
+/** A link of a record that stands on others of its links. */
+export interface Follows {
+  /** What the record points to there today; undefined: nothing, or nothing the person sees. */
+  readonly id: string | undefined
+  /** Path -> what the others point to today. */
+  readonly on: ReadonlyMap<string, string | undefined>
+}
+
 export interface FileRow extends Omit<Asked, 'cells' | 'own'> {
-  readonly touched?: ReadonlySet<string>
+  readonly touched?: Set<string>
+  readonly follows?: ReadonlyMap<string, Follows>
   readonly cells: Map<string, Cell>
   /** Links the file does not know: another one stood in for them, here or already in the file (it has its number). */
   readonly stoodIn: ReadonlySet<string>
@@ -45,6 +56,8 @@ export interface FileRow extends Omit<Asked, 'cells' | 'own'> {
   readonly links: Map<string, string>
   /** The same of the lists of links without places: every record the cell names, each once. */
   readonly lists: Map<string, readonly string[]>
+  /** Of a list a part of which is not found, and which is in `lost` for it: the records its other parts may mean. */
+  readonly partly: Map<string, readonly string[]>
   /** A cell of a list may have several texts that several records are called by. */
   readonly many: Map<string, readonly Several[]>
   /**
@@ -78,7 +91,7 @@ export interface Found {
 
 /** The cells as they are compared: where nothing is said of a link another one stands in for, that one is asked. */
 export function fileRow(
-  { row, as, cells, touched, beside, known, isOfRecord = false }: AskedRow,
+  { row, as, cells, touched, beside, known, follows, isOfRecord = false }: AskedRow,
   standIn: CompareRequest['standIn'],
 ): FileRow {
   const own = new Map(Object.entries(cells))
@@ -92,7 +105,9 @@ export function fileRow(
   return {
     ...{ row, as, cells: own, stoodIn: new Set(given.map(([holder]) => holder)) },
     ...{ links: new Map(beside), lists: new Map(), many: new Map(), lost: new Map() },
-    ...(touched === undefined ? {} : { touched }),
+    partly: new Map(),
+    ...(touched === undefined ? {} : { touched: new Set(touched) }),
+    ...(follows === undefined ? {} : { follows }),
     onStandIn: new Map(),
   }
 }
@@ -353,6 +368,7 @@ async function resolveLists(
     if (row === undefined || text === undefined) continue
     if (own.some(({ ids }) => ids === null || ids.length === 0)) {
       row.lost.set(path, text)
+      row.partly.set(path, [...new Set(own.flatMap(({ ids }) => ids ?? []))])
       continue
     }
     const all = own.map((part) => ({ text: part.text, ids: part.ids ?? [] }))
@@ -366,6 +382,17 @@ async function resolveLists(
           ...new Map(several.toReversed().map((one) => [foldKey(one.text), one])).values(),
         ].toReversed(),
       )
+  }
+}
+
+/** What a link stands on is known by now: where that is what it was, the link is no part of the change. */
+function follow(rows: readonly FileRow[], path: string): void {
+  for (const { cells, links, lost, touched, follows } of rows) {
+    const one = follows?.get(path)
+    if (one === undefined) continue
+    if ([...one.on].some(([by, id]) => links.get(by) !== id)) continue
+    for (const all of [cells, links, lost, touched]) all?.delete(path)
+    if (one.id !== undefined) links.set(path, one.id)
   }
 }
 
@@ -441,7 +468,10 @@ export async function findLinks(
   choose(writer, grant, model, { rows, facts: first, opened })
   const { models } = writer
   const column = { model, models, rows, opened, openedBy: openedBy(models, opened.values()) }
-  for (const path of paths) await resolveColumn(tx, writer, grant, { ...column, path })
+  for (const path of paths) {
+    follow(rows, path)
+    await resolveColumn(tx, writer, grant, { ...column, path })
+  }
   const linked = (row: FileRow, path: string): unknown => row.links.get(path)
   const facts = await readFacts(tx, writer, {
     ...{ records: at('link', linked), parties: at('party', linked), people: [] },

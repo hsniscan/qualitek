@@ -8,6 +8,7 @@ import { common, whose } from './compare-answer.ts'
 import type { Pointed } from './compare-answer.ts'
 import { foldOf, haveNumber, numberOf } from './compare-numbers.ts'
 import type { Numbered, NotNumbered } from './compare-numbers.ts'
+import { misfitsOf } from './compare-fits.ts'
 import { asChange, asShown, numberToday } from './compare-own.ts'
 import type { OwnFound, OwnRows } from './compare-own.ts'
 import type { AskedRow, FileRow, Found } from './compare-rows.ts'
@@ -44,7 +45,11 @@ export async function plansOf(
   const shownOf = new Map(renumbered.map(({ asked }, n) => [asked, shown[n] ?? null]))
   return pairs.map(({ asked, own }): Plan => {
     if (own !== null)
-      return { own, change: asChange(asked, own), shown: shownOf.get(asked) ?? null }
+      return {
+        own,
+        change: asChange(writer.models, model, asked, own),
+        shown: shownOf.get(asked) ?? null,
+      }
     const { own: said, ...row } = asked
     const touched = said === undefined ? {} : { touched: new Set(said.touched) }
     return { own, change: null, shown: { ...row, ...touched } }
@@ -111,6 +116,7 @@ export async function settleOwn(
   const standing = await readStanding(tx, writer, {
     ...{ ids: new Map([[model.id, others]]), links: [], rows: [] },
   })
+  const misfits = await misfitsOf(tx, writer, model, open, found.opened)
   for (const [n, { own, row, shown }] of open.entries()) {
     const number = numbers[n]
     if (number?.today === undefined) continue
@@ -130,11 +136,14 @@ export async function settleOwn(
       return there === undefined ? [] : [{ id: one, version: there.version, key: there.key }]
     })
     const isFree = holders.length === 0
-    const canRenumber =
+    const mayBe =
       isFree &&
       'key' in number.today &&
       !own.isNumberEmptied &&
       mayRenumber(writer, model, row, own.standing, mayReplace, false)
+    // what the writer would refuse it for
+    const kept = mayBe ? (misfits[n] ?? []) : []
+    const canRenumber = mayBe && kept.length === 0
     const canOpen = isFree && mayOpen && 'key' in number.shown
     const { answer } = own
     if (answer?.do === 'renumber' && canRenumber)
@@ -154,7 +163,7 @@ export async function settleOwn(
       })
     } else
       settled.answers.set(shown, {
-        ...{ ...common(shown), texts: {}, kept: [], id, version, key },
+        ...{ ...common(shown), texts: {}, kept, id, version, key },
         ...whose(model, own.standing.view.shows, (field) => own.standing.data[field]),
         ...{ is: 'moved', canRenumber, canOpen, holders },
       })
