@@ -1,6 +1,6 @@
-// A table is taken out and the one file comes back three times, while the program is worked on, the file is changed and
-// changed back, and uploads are undone (decision 0035 §5, 252). Who wrote a place last is kept here by hand, step by
-// step, and never read from the history. Longer: AGAIN_WORLDS=40.
+// A table is taken out and two people work on a copy of the one file each, which come back three times, while the program
+// is worked on, the files are changed and changed back, and uploads are undone (decision 0035 §5, 252). Who wrote a place
+// last is kept here by hand, step by step, and never read from the history. Longer: AGAIN_WORLDS=40.
 import { randomUUID } from 'node:crypto'
 import type { JsonObject } from '@qualitek/definition'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -8,7 +8,6 @@ import type { CompareAnswer, CompareRequest, ImportRow } from '../../src/index.t
 import { COMPARE_DEFINITION, compared, put } from './compare-world.ts'
 import type { Desk } from './compare-world.ts'
 import { againOf, lastSeqs, openMark, sourceOf, undone, uploaded } from './own-world.ts'
-import type { FileUpload } from './own-world.ts'
 import { changed, openWriteDatabase, row } from './write-world.ts'
 import type { WriteDatabase } from './write-world.ts'
 
@@ -29,6 +28,12 @@ interface Line {
   readonly cells: Places
   /** Of a copy. */
   readonly isCopy: boolean
+}
+interface Wrote {
+  /** '' for somebody in the program. */
+  readonly by: string
+  readonly run: string
+  readonly isUndone: boolean
 }
 const chance = (seed: number): ((n: number) => number) => {
   let state = seed * 7919 + 17
@@ -82,20 +87,28 @@ async function world(seed: number): Promise<Record<string, number>> {
     db,
     first.map(([id]) => id),
   )
-  const file = first.map(([of, then]): Line => ({
-    ...{ of, then, mark: `${of}:${seqs.get(of) ?? ''}`, cells: { ...then }, isCopy: false },
-  }))
-  /** Record and path -> who has written there, one after the other: an upload, or '' for somebody else. */
-  const writers = new Map<string, string[]>()
-  const wrote = (id: string, path: string): string[] => {
+  const copyOf = (): Line[] =>
+    first.map(([of, then]) => ({
+      ...{ of, then, mark: `${of}:${seqs.get(of) ?? ''}`, cells: { ...then }, isCopy: false },
+    }))
+  const people = [
+    { desk, file: copyOf() },
+    { desk: { ...desk, who: await db.person(at, ['loader']) }, file: copyOf() },
+  ]
+  /** Record and path -> who has written there, one after the other. */
+  const writers = new Map<string, Wrote[]>()
+  const wrote = (id: string, path: string): Wrote[] => {
     const found = writers.get(`${id} ${path}`) ?? []
     writers.set(`${id} ${path}`, found)
     return found
   }
-  /** Record -> the upload that opened it. */
+  /** Record -> the person whose upload opened it. */
   const openedBy = new Map<string, string>()
-  const uploads: FileUpload[] = []
-  const seen = { sure: 0, again: 0, conflict: 0, copies: 0, undone: 0, renumbered: 0 }
+  const seen = {
+    ...{ sure: 0, again: 0, conflict: 0, copies: 0, undone: 0, renumbered: 0 },
+    // what the other person has written, and a number the other person has given
+    ...{ crossed: 0, held: 0, silent: 0 },
+  }
 
   for (let round = 0; round < 3; round += 1) {
     // somebody in the program
@@ -106,8 +119,18 @@ async function world(seed: number): Promise<Record<string, number>> {
       const [value, there] = [any(path), now.get(id)]
       if (there === undefined || there[path] === value) continue
       await put(desk, changed('joint', id, there.version, data({ [path]: value })))
-      wrote(id, path).push('')
+      wrote(id, path).push({ by: '', run: '', isUndone: false })
     }
+    for (const { desk, file } of people) await turn(round, desk, file)
+  }
+  return seen
+
+  async function turn(round: number, desk: Desk, file: Line[]): Promise<void> {
+    const me = desk.who.userId
+    const isMine = ({ by }: Wrote): boolean => by === me
+    // an own upload that was undone is none; one of somebody else has still changed the place, twice
+    const writtenAt = (id: string, path: string): readonly Wrote[] =>
+      wrote(id, path).filter((one) => !isMine(one) || !one.isUndone)
     // the person, in Excel
     for (let n = 0; n < 6; n += 1) {
       const line = one(file)
@@ -132,7 +155,7 @@ async function world(seed: number): Promise<Record<string, number>> {
       const found = await againOf(desk, source, line.mark, PATHS)
       const again = found.filter((path) => !touched.some((other) => other === path))
       // what the file wrote is known, by the count that is kept here
-      const mine = PATHS.filter((path) => wrote(line.of, path).some((who) => who !== ''))
+      const mine = PATHS.filter((path) => writtenAt(line.of, path).some(isMine))
       expect([...found].sort()).toEqual([...mine].sort())
       const cells = Object.fromEntries([
         ...[
@@ -158,12 +181,18 @@ async function world(seed: number): Promise<Record<string, number>> {
       let answer = answers[n]
       const holder = [...now].find(([, { joint_no }]) => joint_no === line.cells.joint_no)?.[0]
       if (answer?.is === 'moved') {
-        // only a number the person wrote and nobody has; one the file has opened is never asked about again
+        // only a number the person wrote; one their own file has opened is never asked about again
         expect(line.cells.joint_no).not.toBe(line.then.joint_no)
-        expect(holder === undefined || !openedBy.has(holder)).toBe(true)
+        expect(holder === undefined || openedBy.get(holder) !== me).toBe(true)
         const own = { mark: line.mark, touched: [], ...request.own }
         const answered = { do: line.isCopy ? 'new' : 'renumber' } as const
         ;[answer] = await ask([{ ...request, own: { ...own, answer: answered } }])
+        if (holder !== undefined) {
+          // the other person has given it to another record: whatever is said, nothing is written there
+          expect(answer?.is).toBe('moved')
+          seen.held += 1
+          continue
+        }
         if (line.isCopy) {
           if (answer?.is !== 'new') continue
           const id = randomUUID()
@@ -188,8 +217,9 @@ async function world(seed: number): Promise<Record<string, number>> {
       const written: Partial<Places> = {}
       for (const path of PATHS) {
         const cell = cells.get(path)
-        const who = wrote(id, path)
-        const isFromFile = isOfCopy || who.some((one) => one !== '')
+        const who = writtenAt(id, path)
+        const last = who.at(-1)
+        const isFromFile = isOfCopy || who.some(isMine)
         const isAsItWas = line.cells[path] === line.then[path]
         if (there[path] === line.cells[path]) {
           expect(cell).toBeUndefined()
@@ -201,12 +231,14 @@ async function world(seed: number): Promise<Record<string, number>> {
           expect([path, isTold || (isAsItWas && !isFromFile)]).toEqual([path, true])
           continue
         }
-        const isConflict = who.at(-1) === ''
+        const isConflict = last !== undefined && !isMine(last)
         const isAgain = !isConflict && !isOfCopy && isAsItWas
         // nothing somebody else wrote is written over without a word
         expect([path, cell.changedSince, cell.isAgain === true]).toEqual([
           ...[path, isConflict || isAgain, isAgain],
         ])
+        if (isConflict && !cell.changedSince) seen.silent += 1
+        if (isConflict && last.by !== '') seen.crossed += 1
         if (isConflict) seen.conflict += 1
         else if (isAgain) seen.again += 1
         else seen.sure += 1
@@ -221,13 +253,13 @@ async function world(seed: number): Promise<Record<string, number>> {
           changes: data(written),
         })
     }
-    if (sent.length === 0) continue
+    if (sent.length === 0) return
     const run = await uploaded(desk, source, sent)
-    uploads.push(run)
-    for (const { id, path } of marks) wrote(id, path).push(run.runId)
+    const mine = { by: me, run: run.runId, isUndone: false }
+    for (const { id, path } of marks) wrote(id, path).push(mine)
     for (const id of opened) {
-      openedBy.set(id, run.runId)
-      for (const path of PATHS) wrote(id, path).push(run.runId)
+      openedBy.set(id, me)
+      for (const path of PATHS) wrote(id, path).push(mine)
     }
     if (pick(3) === 0) {
       // the one that was undone is no upload of the file any more
@@ -236,18 +268,18 @@ async function world(seed: number): Promise<Record<string, number>> {
       for (const [place, who] of writers)
         writers.set(
           place,
-          who.filter((one) => one !== run.runId),
+          who.map((one) => (one.run === run.runId ? { ...one, isUndone: true } : one)),
         )
       for (const id of opened) openedBy.delete(id)
     }
   }
-  return seen
 }
 
 it('drops no change of the file and writes over nobody, however often the file comes back', async () => {
   const all: Record<string, number> = {}
   for (let seed = 1; seed <= WORLDS; seed += 1)
     for (const [name, n] of Object.entries(await world(seed))) all[name] = (all[name] ?? 0) + n
-  for (const name of ['sure', 'again', 'conflict', 'copies', 'undone', 'renumbered'])
-    expect([name, (all[name] ?? 0) > 0]).toEqual([name, true])
+  const { silent, ...others } = all
+  expect(silent).toBe(0)
+  for (const [name, n] of Object.entries(others)) expect([name, n > 0]).toEqual([name, true])
 }, 600_000)

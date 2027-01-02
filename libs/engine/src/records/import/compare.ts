@@ -352,7 +352,7 @@ export async function compareRows(
 
   const { openMark } = parts
   const source = file.fileSource ?? null
-  const uploads = await uploadsOf(tx, writer.at, { type, operation, source })
+  const uploads = await uploadsOf(tx, writer, { type, operation, source })
   const own = await readOwn(tx, writer, model, file.rows, { openMark, uploads })
   const plans = await plansOf(tx, writer, grant, model, file.rows, own)
   const asked = {

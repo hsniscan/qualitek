@@ -92,7 +92,7 @@ Elle yazılan **eski** numara X saymaz: W05 bugün başka bir kaynağınsa değe
 
 Değişip eski haline dönen alan da "değişmiş" sayılır; güvenli yöndür. Geçmişi kişiye kapalı alanda hücre işaretsiz ve "aktarıldığından beri değişmediği bilinmiyor" diye gelir. Yazarken `version` yine sınanır.
 
-**Aynı dosya yeniden yüklenince** (252. karar). Bir dosyanın bütün yüklemeleri, kim yüklemişse, aynı kaynaktandır (`import_run.file_source`); bütünüyle geri alınmış olanlar sayılmaz.
+**Aynı dosya yeniden yüklenince** (252. karar). "Bu dosyanın yüklemeleri", soran kişinin aynı dosyayla (`import_run.file_source`) yaptığı kendi yüklemeleridir; bütünüyle geri alınmış olanlar sayılmaz. Aynı dosyanın kopyasıyla çalışan iki kişi, aynı firmadan da olsalar, birbirine göre başkasıdır: birinin yazdığı değer ötekinde "arada değişmiş"tir, birinin açtığı kopya ötekine sorulur, birinin önerisini ötekinin dokunmadığı hücre geri çekmez.
 
 - Bu dosyanın yüklemesinin değiştirdiği hücre, dosyada yeniden ilk değerini taşısa da karşılaştırılır. Programdaki değer aynıysa bir şey denmez; farklıysa işaretsiz gelir: "Bu dosyayla daha önce değiştirilmiş; dosyada eski değer duruyor."
 - Bu dosyanın kendi yazdığı "arada değişmiş" sayılmaz, geri alması da sayılmaz. Ondan sonra başka biri değiştirdiyse çakışmadır ve yukarıdaki tablo geçerlidir.
@@ -246,7 +246,9 @@ cells[].changedSince: true; cells[].sinceUnknown?: true // aktarıldıktan sonra
 - **Bilinen sınır:** programda boş olan yere istenen değer dosyada yeniden silinirse öneri bekler ve bu söylenmez; boş hücre bir şey söylemez (240).
 - **İzsiz satırla birlikte** (6-6c2'nin C1 kuralı): bu dosyanın değiştirdiği kaydın ya da açtığı kopyanın numarasını taşıyan izsiz satır, değerleri farklıysa ikisini de durdurur (`key_twice`).
 - **Hız:** 90.000 değişiklik ve 20.000 bekleyen öneri olan projede, istatistiksiz, 400 işaretli `export/open` en çok 0,13 saniye.
-- Aynı dosyanın başka bir kopyasını yükleyen kişi, ötekinin yazdığı ve kendi dosyasında olmayan değerleri bu sözle görür.
+- **İki kişi:** yüklemeler `import_run.created_by` ile soran kişiye daraltılır (`uploadsOf`). Dosyayı devralan kişi, ötekinin yazdıklarını kendi değiştirdiği hücrelerde "arada değişmiş" diye işaretsiz görür; dokunmadığı hücreler karşılaştırılmaz.
+- **Onaylanan değer:** kişinin bu dosyayla istediği değer başkasınca onaylanıp yazıldıysa (`grantedTo`) yeri `again` içindedir: dosya eski değere dönünce fark işaretsiz gelir. Yazan onaylayandır, bu yüzden "arada değişmiş" denir.
+- **Kuralın yazdığı** (`record_change.by_engine`) değer "bu dosyayla değiştirilmiş" sayılmaz; dokunulmamış oran hücresi karşılaştırılmaz.
 
 ## Kabul ölçütleri
 

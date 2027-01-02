@@ -1,7 +1,9 @@
 // Values a file asks for (decision 0034 ยง7): what the comparison says of them, what a part does, and what becomes of them
 // when the upload is undone. Expected by hand.
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
+  acceptProposals,
   compareRows,
   IMPORT_LIMITS,
   importingAccess,
@@ -608,16 +610,44 @@ describe('a file that was taken out of the table and comes back (decision 0035 ย
     expect(await here.open()).toEqual([])
     expect(await againFor(here.sub, row.mark)).toEqual([])
   })
-  it('tells a colleague of it, and nobody of another side', async () => {
+  it('a colleague with a copy of the file takes back nothing, and nobody of another side is told', async () => {
     const id = await here.crate({ stamp: 'A' })
     const mark = await markOf(id)
     await sent(here.sub, id, { stamp: 'B' })
-    expect(await againFor(here.colleague, mark)).toEqual(['stamp'])
+    expect(await againFor(here.colleague, mark)).toBeUndefined()
+    // also when they have uploaded theirs, for another crate
+    await sent(here.colleague, await here.crate({ stamp: 'A' }), { stamp: 'C' })
+    expect(await againFor(here.colleague, mark)).toEqual([])
+    expect(await asked(here.colleague, { id, mark }, 'A', true)).toMatchObject({ is: 'same' })
     const site = await db.person(here.at, ['site'], null)
     for (const who of [here.main, site]) {
-      expect(await againFor(who, mark)).toEqual([])
+      expect(await againFor(who, mark)).toBeUndefined()
       expect(JSON.stringify(await asked(who, { id, mark }, 'A', true))).not.toContain('"B"')
     }
+  })
+  it('shows, not sure, a value it asked for and was given, once it has the one of before again', async () => {
+    const id = await here.crate({ stamp: 'A', seal: 'ACC' })
+    const row = { id, mark: await markOf(id) }
+    await sent(here.sub, id, { stamp: 'B' })
+    const [waits] = await here.kept()
+    const yes = await db.write(here.at, here.main, (tx, writer) => {
+      const grant = writer.access.record('crate', 'read')
+      if (grant === null) throw new Error('reads no crates')
+      return acceptProposals(tx, writer, grant, {
+        ...{ requestId: randomUUID(), person: here.main.userId, ids: [waits?.id ?? ''] },
+      })
+    })
+    expect(yes).toMatchObject({ outcome: 'accepted', written: [waits?.id] })
+    expect(await againFor(here.sub, row.mark)).toEqual(['stamp'])
+    expect(await asked(here.sub, row, 'A', true)).toMatchObject({
+      ...{ is: 'differs' },
+      cells: [{ path: 'stamp', now: { value: 'B' }, next: { value: 'A' }, changedSince: true }],
+    })
+    // what the main company writes itself is not of the file, nor is it for a colleague
+    await here.write(here.main, id, { seal: 'REJ' }, { version: 2 })
+    expect(await againFor(here.sub, row.mark)).toEqual(['stamp'])
+    await sent(here.colleague, await here.crate({ stamp: 'A' }), { stamp: 'C' })
+    expect(await againFor(here.colleague, row.mark)).toEqual([])
   })
   it('says nothing of what came another way, was closed, or goes with an upload that is undone', async () => {
     const id = await here.crate({ stamp: 'A', seal: 'ACC' })

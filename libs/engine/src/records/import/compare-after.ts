@@ -26,6 +26,7 @@ interface ChangeRow {
   readonly before: JsonValue | null
   readonly after: JsonValue | null
   readonly operation: string
+  readonly byEngine: boolean
 }
 interface Member {
   readonly id: string
@@ -43,8 +44,11 @@ export interface After {
   readonly became: (id: string, seq: bigint, path: string) => Became
   /** What the place pointed to then, links and companies alone; those the person does not see are among them. */
   readonly pointedTo: (standing: Standing, seq: bigint, path: string) => readonly string[]
-  /** Whether an upload of the file wrote the place, and that is not undone; never of a link the person is not told of. */
-  readonly wrote: (id: string, seq: bigint, path: string) => boolean
+  /**
+   * Whether an upload of the file wrote the place, and that is not undone; never of a link the person is not told of,
+   * and not where a rule alone wrote with it. `granted`: operations that count as well (grantedTo).
+   */
+  readonly wrote: (id: string, seq: bigint, path: string, granted?: ReadonlySet<string>) => boolean
   /** The links that uploads of the file have put into the field. */
   readonly linked: (id: string, path: string) => readonly string[]
   /** An upload of the file has opened the record. */
@@ -68,7 +72,8 @@ export async function changesAfter(
         // put every mark beside the whole history of the project and took seconds (decision 0035, notes of 6-6c1)
         await sql<ChangeRow>`
     select c.record_id as id, c.seq::text as seq, c.path, c.item, c.link_id as link,
-           c.old_value as before, c.new_value as after, c.operation_id as operation
+           c.old_value as before, c.new_value as after, c.operation_id as operation,
+           c.by_engine as "byEngine"
       from unnest(${[...since.keys()]}::uuid[], ${seqs}::bigint[]) m (id, seq)
      cross join lateral (
        select * from record_change c
@@ -122,8 +127,10 @@ export async function changesAfter(
     )
   }
   return {
-    wrote: (id, seq, path) => {
-      const own = changesAt(id, seq, path).filter(isOwn)
+    wrote: (id, seq, path, granted) => {
+      const own = changesAt(id, seq, path).filter(
+        (change) => !change.byEngine && (isOwn(change) || granted?.has(change.operation) === true),
+      )
       return own.length > 0 && own.every(isTold)
     },
     linked: (id, path) =>
