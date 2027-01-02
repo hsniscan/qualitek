@@ -97,7 +97,8 @@ export const formTr = {
   names_unread: 'Liste okunamadı. Yeniden yazın.',
   names_none: 'Uyan kayıt yok.',
   names_more: 'Başkaları da var; daraltmak için yazın.',
-  names_shared: 'Bu taraf yazılırsa kaydı projedeki bütün taraflar görecek.',
+  shared_title: 'Bütün taraflar görsün mü?',
+  shared_text: 'Bu taraf yazılırsa kaydı projedeki bütün taraflar görecek.',
 
   lock_changed:
     'Bu form siz yazarken değişti. Yazdıklarınız yukarıda; pencereyi kapatıp yeniden açın.',
@@ -218,7 +219,8 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
   names_unread: 'The list could not be read. Type again.',
   names_none: 'Nothing fits.',
   names_more: 'There are more; type to narrow them.',
-  names_shared: 'With this party every party of the project will see the record.',
+  shared_title: 'Let every party see it?',
+  shared_text: 'With this party every party of the project will see the record.',
 
   lock_changed:
     'This form changed while you were typing. What you typed is above; close the window and open it again.',

@@ -76,7 +76,7 @@ export function CardHead(props: CardHeadProps): ReactElement {
           {onChange === null ? null : (
             <button
               type="button"
-              className="button-secondary record-edit"
+              className="button-secondary record-window"
               title={context.t('grid_change')}
               onClick={onChange}
             >

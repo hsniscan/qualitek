@@ -5,7 +5,7 @@ import { labelText } from '../ui/show.ts'
 import { blocksOf, type Block } from './blocks.ts'
 import { Chips, NumberBox, OptionList, TextBox, type ControlProps } from './controls.tsx'
 import { keyOf, sectionOfOne } from './draft.ts'
-import { partId } from './ids.ts'
+import { BOXES, partId } from './ids.ts'
 import { formText } from './messages-form.ts'
 import { useOptionNews } from './option-news.ts'
 import type { Mark } from './over-record.ts'
@@ -364,7 +364,14 @@ function FieldBlock({
       {kind === 'chips' ? <Chips {...props} /> : null}
       {kind === 'list' ? <OptionList {...props} /> : null}
       {kind === 'text' ? <TextBox {...props} /> : null}
-      {kind === 'names' ? <NameBox {...props} beside={state.besideOf(field)} /> : null}
+      {kind === 'names' ? (
+        <NameBox
+          {...props}
+          beside={state.besideOf(field)}
+          isSeveral={state.problemOf(keyOf(field)) === 'several_found'}
+          onWhole={() => state.meant(field)}
+        />
+      ) : null}
       {left === null ? null : (
         <p id={partId(id, 'left')} className="field-error">
           {formText(locale, 'left_text', { text: left })}
@@ -384,7 +391,15 @@ function FieldBlock({
       {kind === 'closed' ? <p className="form-help">{formText(locale, 'not_here')}</p> : null}
       {problem === null ? null : <Wrong id={partId(id, 'wrong')}>{problem}</Wrong>}
       {agree === null ? null : (
-        <button type="button" className="form-more" onClick={agree}>
+        <button
+          type="button"
+          className="form-more"
+          onClick={({ currentTarget }) => {
+            // It goes with the press, and the keyboard with it.
+            currentTarget.closest('.form-block')?.querySelector<HTMLElement>(BOXES)?.focus()
+            agree()
+          }}
+        >
           {formText(locale, 'left_agree')}
         </button>
       )}

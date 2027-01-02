@@ -9,11 +9,12 @@ import {
   type ReactNode,
 } from 'react'
 import type { Locale } from '../messages.ts'
+import { cellsText } from '../grid/write/messages-cells.ts'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import { labelText } from '../ui/show.ts'
 import { canSay, sayDraft } from './draft.ts'
 import { FormSections } from './FormSections.tsx'
-import { partId } from './ids.ts'
+import { BOXES, partId } from './ids.ts'
 import { lockText, type WindowLock } from './locked.ts'
 import { formText, type FormMessageKey } from './messages-form.ts'
 import { hasMore, standingSentence } from './over-record.ts'
@@ -69,9 +70,20 @@ export interface RecordFormDialogProps {
   readonly lock?: WindowLock | null
 }
 
-const BOXES = 'input, select, textarea, .form-list-button'
 const NO_ROWS: readonly OtherRow[] = []
 const WRONG = '[aria-invalid="true"], .form-list-wrong'
+
+function isFilled(box: HTMLElement): boolean {
+  if (box instanceof HTMLInputElement && box.type === 'checkbox') return box.checked
+  if (box.matches('.form-list-button')) return !box.matches('.form-list-empty')
+  const isNamed = box.closest('.form-names')?.querySelector('.form-chosen') != null
+  return isNamed || (box as HTMLInputElement).value !== ''
+}
+/** Of a record that is there: where it is most likely changed. */
+function focusFilled(sheet: HTMLElement): void {
+  const boxes = [...sheet.querySelectorAll<HTMLElement>(BOXES)]
+  ;(boxes.find(isFilled) ?? boxes[0] ?? sheet.querySelector<HTMLElement>('h2'))?.focus()
+}
 
 function moveFocus(sheet: HTMLElement, focus: FocusOn): void {
   const find = (selector: string): HTMLElement | null => sheet.querySelector(selector)
@@ -184,7 +196,7 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   }, [focus])
 
   // Back to the box they typed in, wherever the browser has put the focus while a question lay over it.
-  const isAsked = asking !== null
+  const isAsked = asking !== null || state.sharing !== null
   useEffect(() => {
     if (!isAsked) backTo(lastBox.current)
   }, [isAsked])
@@ -196,12 +208,10 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
       moveFocus(sheetRef.current, { at: 'problem' })
   }, [isLocked, isAsked])
 
-  // The box they stood in may be none in this record.
+  // Before it was read nothing stood in the boxes, and nobody could type.
   const isRead = stands !== null
   useEffect(() => {
-    const { activeElement: focused } = document
-    const sheet = sheetRef.current
-    if (isRead && sheet !== null && !sheet.contains(focused)) moveFocus(sheet, { at: 'start' })
+    if (isRead && sheetRef.current !== null) focusFilled(sheetRef.current)
   }, [isRead])
 
   // What somebody else has changed may stand where nobody looks: on a phone little of the window is in sight.
@@ -457,6 +467,18 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
           }}
         >
           <p>{say(isUnknown ? 'leave_unknown_text' : 'leave_text')}</p>
+        </ConfirmDialog>
+      )}
+      {state.sharing === null ? null : (
+        <ConfirmDialog
+          title={say('shared_title')}
+          confirmLabel={cellsText(locale, 'share_it')}
+          cancelLabel={say('stay')}
+          pending={false}
+          onConfirm={state.sharing.onYes}
+          onCancel={state.sharing.onNo}
+        >
+          <p>{say('shared_text')}</p>
         </ConfirmDialog>
       )}
     </dialog>

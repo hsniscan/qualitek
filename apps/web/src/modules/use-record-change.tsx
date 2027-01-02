@@ -4,7 +4,7 @@ import type { RecordsClient } from '../api/records-client.ts'
 import type { ChangeRun } from '../form/change-run.ts'
 import type { ChangingKit } from '../form/changing.ts'
 import { isWritable } from '../form/fillable.ts'
-import type { FindNames } from '../form/find-names.ts'
+import type { NameAsker } from '../form/find-names.ts'
 import type { FormDefinition } from '../form/types.ts'
 import { columnUse } from '../grid/cell-use.ts'
 import type { CellContext } from '../grid/cell-value.ts'
@@ -40,6 +40,8 @@ export interface RecordChange {
   readonly onCard: (row: GridRow, writes: CellWrites, layout: CardLayout) => (() => void) | null
   /** The window could not be loaded. */
   readonly note: ReactElement | null
+  /** Said while what the window takes is on its way: over the table, and over a card that covers it. */
+  readonly opening: ReactElement | null
   /** While it is open: also over a table that is read anew. */
   readonly window: ReactElement | null
 }
@@ -80,7 +82,12 @@ interface Open {
     readonly stamp: string
     readonly names: Map<string, string>
   } | null
-  readonly find: FindNames
+  readonly names: NameAsker
+}
+
+/** A card that fills the screen covers all but what the browser lays over it. */
+const overAll = (element: HTMLElement | null): void => {
+  ;(element as { showPopover?: () => void } | null)?.showPopover?.()
 }
 
 /** "Değiştir": the window a record is added in, over one that is there (decision 0023, NK-3 §4). */
@@ -123,19 +130,23 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
   const isHere = useRef(true)
   /** The card could not be read. */
   const [isUnread, setIsUnread] = useState(false)
-  const isBusy = useRef(false)
+  /** Of the row that was pressed last: what comes for one before it opens nothing. */
+  const turn = useRef(0)
+  const [isComing, setIsComing] = useState(false)
   const begin = (target: Target, part: ChangingKit): void => {
-    if (openNow.current !== null || isBusy.current) return
+    if (openNow.current !== null) return
+    const own = (turn.current += 1)
     setIsUnread(false)
+    setIsComing(false)
     if (form !== null && target.type === view.recordType) {
       show(target, part, form, null)
       return
     }
-    isBusy.current = true
+    setIsComing(true)
     const { stamp } = view
     void records.card(projectId, target.type).then((result) => {
-      isBusy.current = false
-      if (!isHere.current) return
+      if (!isHere.current || own !== turn.current) return
+      setIsComing(false)
       if (!result.ok) {
         setIsUnread(true)
         return
@@ -154,7 +165,7 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
 
   const show = (
     { row, writes: own, type: recordType, card: onCard }: Target,
-    { createChangeRun, columnsOver, pathsOn }: ChangingKit,
+    { createChangeRun, createNameAsker, columnsOver, pathsOn }: ChangingKit,
     ofNow: FormDefinition,
     card: Open['card'],
   ): void => {
@@ -187,12 +198,8 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
       },
     })
     openNow.current = run
-    const find: FindNames = async (column, search, beside) => {
-      const asked = { field: column.path, for: 'write', search, with: beside } as const
-      const result = await records.options(projectId, recordType, asked)
-      return result.ok ? result.data : null
-    }
-    setOpen({ id: crypto.randomUUID(), run, record, drawn: ofNow, card, find })
+    const names = createNameAsker({ records, projectId, type: recordType, person })
+    setOpen({ id: crypto.randomUUID(), run, record, drawn: ofNow, card, names })
   }
   const beginning = useRef(begin)
   useLayoutEffect(() => {
@@ -272,6 +279,12 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
           {t('grid_acts_failed')}
         </p>
       ) : null,
+    opening:
+      isComing || asked !== null ? (
+        <p ref={overAll} popover="manual" role="status" className="change-opening">
+          {t('grid_change_opening')}
+        </p>
+      ) : null,
     window:
       open === null || drawn === null || part === null ? null : (
         <part.ChangeRecordDialog
@@ -283,7 +296,7 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
             form: drawn,
             run: open.run,
             record: open.record,
-            find: open.find,
+            names: open.names,
           }}
         />
       ),
