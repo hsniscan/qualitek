@@ -28,6 +28,8 @@ export interface ImportProps {
   readonly onWritten: () => void
   /** Shows what an upload left behind. */
   readonly onTexts: () => void
+  /** Shows what the person and their colleagues have asked for (decision 0034 §7). */
+  readonly onProposals: () => void
 }
 
 export interface ImportOffer {
@@ -57,6 +59,7 @@ export function importSetup(view: TableView, locale: Locale, timeZone: string): 
 /** "Excel yükle" of a table (decision 0034 §1). */
 export function useImport(props: ImportProps): ImportOffer {
   const { t, locale, records, projectId, person, view, timeZone, onWritten, onTexts } = props
+  const { onProposals } = props
   const isSmall = useSmallScreen()
   const isOffered = !isSmall && importSetup(view, locale, timeZone) !== null
   const [isAsked, setIsAsked] = useState(false)
@@ -96,7 +99,7 @@ export function useImport(props: ImportProps): ImportOffer {
         <Window
           {...{ t, locale, records, projectId, person, setup }}
           title={labelText(setup.entry.label, locale, t('import_open'))}
-          onTexts={onTexts}
+          {...{ onTexts, onProposals }}
           onClose={(hasWritten) => {
             setSetup(null)
             if (hasWritten) onWritten()

@@ -20,6 +20,8 @@ import type {
   QuestionsView,
   RowView,
   TickedPart,
+  ToldPart,
+  ToldView,
   WorkSetup,
   WrittenView,
 } from './sheet-work.ts'
@@ -98,6 +100,8 @@ export interface ImportState {
   readonly isCompanyLeft: boolean
   readonly undo: {
     readonly changedSince: number
+    /** Of both uploads: what waits for a yes and is taken back, and what has one and stays. */
+    readonly proposals: { readonly open: number; readonly accepted: number }
     readonly skipped: UndoResponse['skipped']
     readonly partiesLeft: number
   } | null
@@ -208,6 +212,8 @@ export interface ImportSession {
   leftCells(from: number, count: number): Promise<readonly LeftCell[]>
   /** Cells that are written as the text they are, and stay red. */
   redCells(from: number, count: number): Promise<readonly RedCell[]>
+  /** Values that stay as they are in the program, and those that wait for a yes already. */
+  told(part: ToldPart, from: number, count: number): Promise<readonly ToldView[]>
   /** Of the rows something of is not written; and these rows as a file, with the words the page has for them. */
   problemReasons(): Promise<ProblemReasons>
   /** `ofSecond`: the words of the reasons of `then`; a row stands once, with both. */
@@ -919,7 +925,7 @@ export function createImportSession({
     runTold(answer.run, await work.chunkWritten(answer))
     if (stage === 'first') set({ isCompanyLeft: false })
     // A text that was not written after all is in another list by now, or in none with its row.
-    if (answer.kept.length + answer.refused.length === 0) return
+    if (answer.kept.length + answer.refused.length + (answer.left?.length ?? 0) === 0) return
     if (stage === 'first') await lookAtSecond(await held().view())
     else setThen({ compared: await work.view() })
   }
@@ -975,8 +981,8 @@ export function createImportSession({
   }
   const write = (): Promise<void> =>
     act(['compared'], async () => {
-      const ofFirst = stage === 'first' ? (state.compared?.toWrite ?? 0) : 0
-      const ofSecond = state.then?.compared?.toWrite ?? 0
+      const ofFirst = stage === 'first' ? (state.compared?.toSend ?? 0) : 0
+      const ofSecond = state.then?.compared?.toSend ?? 0
       // An upload that goes on ends also where no row is left; a new one is not opened for nothing.
       if (state.run === null && state.then?.run == null && ofFirst + ofSecond === 0) return
       if (state.compared?.sharing?.isAgreed === false) return
@@ -1113,6 +1119,7 @@ export function createImportSession({
       const runs = toUndo()
       if (runs.length === 0) return
       let changedSince = 0
+      const proposals = { open: 0, accepted: 0 }
       for (const run of runs) {
         const { id } = run
         const answer = await checkUndo(tools, id)
@@ -1128,12 +1135,14 @@ export function createImportSession({
           return
         }
         changedSince += answer.data.changedSince
+        proposals.open += answer.data.proposals?.open ?? 0
+        proposals.accepted += answer.data.proposals?.accepted ?? 0
       }
       const isOver = toUndo().length === 0
       set({
         ...{
           reason: null,
-          undo: { changedSince, skipped: isOver ? keptSoFar : [], partiesLeft: 0 },
+          undo: { changedSince, proposals, skipped: isOver ? keptSoFar : [], partiesLeft: 0 },
         },
         ...(isOver ? { phase: 'undone', isCompanyLeft: false } : {}),
       })
@@ -1143,7 +1152,7 @@ export function createImportSession({
       const { undo: asked, phase } = state
       const runs = toUndo()
       if (runs.length === 0 || asked === null) return
-      const { changedSince } = asked
+      const { changedSince, proposals } = asked
       const total = runs.reduce((sum, { lastPart }) => sum + (lastPart ?? 0), 0)
       let behind = 0
       set({ phase: 'undoing', reason: null, progress: { done: 0, total } })
@@ -1153,7 +1162,8 @@ export function createImportSession({
           const progress = { done: behind + parts - (undone.run.nextUndo ?? 0), total }
           const skipped = [...keptSoFar, ...undone.skipped]
           toldOfUndoing(undone.run)
-          set({ progress, undo: { changedSince, skipped, partiesLeft: undone.partiesLeft } })
+          const { partiesLeft } = undone
+          set({ progress, undo: { changedSince, proposals, skipped, partiesLeft } })
         })
         if (!answer.ok) {
           // It goes on from the same button.
@@ -1281,6 +1291,7 @@ export function createImportSession({
     lines: (part: LinePart, from: number, count: number) => held().lines(part, from, count),
     leftCells: (from: number, count: number) => held().leftCells(from, count),
     redCells: (from: number, count: number) => held().redCells(from, count),
+    told: (part: ToldPart, from: number, count: number) => held().told(part, from, count),
     problemReasons: () => held().problemReasons(),
     problemFile: (texts: ReasonTexts, ofSecond?: ReasonTexts) =>
       held().problemFile(texts, ofSecond),
@@ -1309,6 +1320,7 @@ export function createImportSession({
       lines: (part, from, count) => held().second.lines(part, from, count),
       leftCells: (from, count) => held().second.leftCells(from, count),
       redCells: (from, count) => held().second.redCells(from, count),
+      told: (part, from, count) => held().second.told(part, from, count),
       problemReasons: () => held().second.problemReasons(),
       waitingRows: (from, count) => held().second.waitingRows(from, count),
     },

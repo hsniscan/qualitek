@@ -24,6 +24,8 @@ export interface ImportTarget extends PasteTarget {
   readonly uppers: ReadonlySet<string>
   /** `name` without those of the entry. */
   readonly ownName: Label
+  /** Fields a yes is given to all at once, this one among them; left out: it is asked about by itself. */
+  readonly together?: readonly string[]
 }
 
 function spotOf({ write }: TableColumn): CellSpot | null {
@@ -87,6 +89,7 @@ export function importTargets(
       entryNames: new Set(own.map(([text]) => written(text))),
       uppers: uppersOf(column),
       ownName: column.name,
+      ...(column.together === undefined ? {} : { together: column.together }),
     }
   })
 }

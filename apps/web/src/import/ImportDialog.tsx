@@ -25,6 +25,7 @@ import { ProblemsDownload } from './problems/ProblemsDownload.tsx'
 import { FilledChecks } from './FilledChecks.tsx'
 import { ProgressLine } from './ProgressLine.tsx'
 import { RedList } from './RedList.tsx'
+import { UndoTold } from './AskedText.tsx'
 import { End, reached } from './End.tsx'
 import { Conflicts, RefusedList } from './RefusedRows.tsx'
 import { newSpellings } from './spelling-work.ts'
@@ -32,7 +33,7 @@ import { createImportSession, type ImportState, type Phase } from './session.ts'
 import type { QuestionsView, WorkSetup } from './sheet-work.ts'
 import { importTargets } from './targets.ts'
 import { secondList, secondSide, ThenNotes, WaitingList } from './ThenPart.tsx'
-import { countText, reasonText } from './words.ts'
+import { countText, reasonText, writeText } from './words.ts'
 import type { RemoteWork } from './work-port.ts'
 
 export interface ImportDialogProps {
@@ -51,6 +52,8 @@ export interface ImportDialogProps {
   readonly onClose: (hasWritten: boolean) => void
   /** After `onClose`: shows what is red in the table. Undefined: there is no table under the window. */
   readonly onTexts?: (() => void) | undefined
+  /** To what the person and their colleagues have asked for; left out: the table is not at hand. */
+  readonly onProposals?: (() => void) | undefined
   readonly connect?: (() => RemoteWork) | undefined
 }
 
@@ -289,12 +292,14 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
         one !== null &&
         one.compared !== null &&
         one.compared.left +
+          one.compared.stands +
           one.compared.red +
           one.compared.groups.refused.count +
           (one.compared.waiting ?? 0) +
           (one.written?.refused.length ?? 0) >
           0,
     )
+  const asked = (state.written?.proposed ?? 0) + (then?.written?.proposed ?? 0)
   const said = reasonText(reason, { t, locale })
   const open = isOpensPressed
     ? t('import_not_answered')
@@ -394,7 +399,8 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
       case 'compared': {
         const ofSecond = then?.compared?.toWrite ?? 0
         const count = (compared?.toWrite ?? 0) + ofSecond
-        const isLast = count === 0 && runs.length > 0
+        const toSend = (compared?.toSend ?? 0) + (then?.compared?.toSend ?? 0)
+        const isLast = toSend === 0 && runs.length > 0
         return (
           <>
             {side === null || ofSecond === 0 ? null : (
@@ -407,11 +413,11 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
               else void (state.fixes === null ? session.toQuestions() : session.backToFixes())
             })}
             {primary(
-              isLast ? t('import_finish') : t('import_write', { n: n(count) }),
+              isLast ? t('import_finish') : writeText(state, { t, locale }),
               () => {
                 void session.write()
               },
-              (count === 0 && !isLast) || compared?.sharing?.isAgreed === false,
+              (toSend === 0 && !isLast) || compared?.sharing?.isAgreed === false,
             )}
           </>
         )
@@ -451,6 +457,12 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
         return (
           <>
             {hasParts ? secondary('import_undo', askUndo) : null}
+            {props.onProposals === undefined || asked === 0
+              ? null
+              : secondary('import_to_proposals', () => {
+                  close()
+                  props.onProposals?.()
+                })}
             {props.onTexts === undefined || phase !== 'done' || (run?.texts ?? 0) === 0
               ? null
               : secondary('import_to_texts', () => {
@@ -606,12 +618,10 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
         ) : null}
         {screen === 'end' ? (
           isUndoAsked ? (
-            <>
-              <p>{t('import_undo_all')}</p>
-              {(state.undo?.changedSince ?? 0) === 0 ? null : (
-                <p>{t('import_undo_changed', { n: n(state.undo?.changedSince ?? 0) })}</p>
-              )}
-            </>
+            <UndoTold
+              {...{ t, locale, changedSince: state.undo?.changedSince ?? 0 }}
+              proposals={state.undo?.proposals}
+            />
           ) : (
             <>
               <End

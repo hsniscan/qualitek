@@ -262,7 +262,15 @@ export function fakeServer({
   partiesLeft = 0,
   isOwnerInKey = false,
   shares = [],
+  turns = (answer) => answer,
+  tells = () => ({}),
+  proposals,
 }: {
+  /** What else the comparison says of a row, and the answer to a part of its rows. */
+  turns?: (answer: CompareAnswer) => CompareAnswer
+  tells?: (rows: readonly { readonly row: number }[]) => object
+  /** What the upload has asked for, as its undoing tells it. */
+  proposals?: { readonly open: number; readonly accepted: number }
   /** Whose a tree is is a part of its number (`OWNED`). */
   isOwnerInKey?: boolean
   /** The companies whose trees everybody sees. */
@@ -540,6 +548,7 @@ export function fakeServer({
     }
     const data = {
       ...{ part, replayed: false, written, unchanged: [], refused, kept: [], proposed: 0, run },
+      ...tells(body.rows),
     }
     const answer = { ok: true, data: data as never } as const
     parts.push({ text, answer, made })
@@ -620,7 +629,7 @@ export function fakeServer({
         const part = before === null ? parts.length : before - 1
         const own = parts[part - 1]?.made ?? []
         const changedSince = own.filter((id) => trees.get(id)?.by === 'other').length
-        return ok({ ok: true, next: part > 1 ? part : null, changedSince })
+        return ok({ ok: true, next: part > 1 ? part : null, changedSince, proposals })
       }),
     undoPart: (_, _id, { part }) =>
       send('undo', part, () => {
@@ -651,7 +660,7 @@ export function fakeServer({
         const opened = new Map(opens.map(({ id, key }) => [id, key.title]))
         return rows.length > most
           ? fail('payload_too_large')
-          : ok({ rows: rows.map((row) => compareRow(row, opened, standIn)) })
+          : ok({ rows: rows.map((row) => turns(compareRow(row, opened, standIn))) })
       }),
     opens: (_, _type, text) =>
       send('opens', 0, () => {

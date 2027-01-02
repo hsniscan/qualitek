@@ -11,6 +11,8 @@ import type {
   QuestionsView,
   RowView,
   TickedPart,
+  ToldPart,
+  ToldView,
   WaitingRow,
   WrittenView,
 } from './sheet-work.ts'
@@ -51,6 +53,7 @@ export interface SecondActions {
   lines(part: LinePart, from: number, count: number): Promise<readonly LineView[]>
   leftCells(from: number, count: number): Promise<readonly LeftCell[]>
   redCells(from: number, count: number): Promise<readonly RedCell[]>
+  told(part: ToldPart, from: number, count: number): Promise<readonly ToldView[]>
   problemReasons(): Promise<ProblemReasons>
   /** They are not written, as the record of their row is not, or is another one in the program. */
   waitingRows(from: number, count: number): Promise<readonly WaitingRow[]>

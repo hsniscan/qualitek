@@ -263,8 +263,8 @@ describe('the ready packages', () => {
     )
   })
 
-  // the yes of the main contractor is asked from 8-9d on (decision 0034 §7)
-  it('of the weld log name the NDT results to a subcontractor, who still writes none of them', () => {
+  // what they bring there waits for the yes of the main contractor (decision 0034 §7)
+  it('of the weld log take the NDT results of a subcontractor, who still writes none of them', () => {
     const access = effectiveAccess(compiled, person(['subcon_quality']))
     const view = viewDefinition(access, 'weld_log_grid', { models })?.view
     const entry = view?.imports?.entries.find(({ id }) => id === 'subcon_weld_update')
@@ -280,8 +280,25 @@ describe('the ready packages', () => {
     for (const [heading, path] of results) {
       expect(columns.get(path), heading).toBeDefined()
       expect(columns.get(path), heading).not.toHaveProperty('write')
-      expect(columns.get(path), heading).not.toHaveProperty('load')
+      expect(columns.get(path)?.load, heading).toMatchObject({ only: 'update' })
     }
+  })
+
+  // decision 0034 §7, 237: only for whoever has to ask are they one answer
+  it('of the weld log say what is decided together to whoever has to ask for it', () => {
+    const columns = (role: string): readonly (readonly [string, unknown])[] => {
+      const access = effectiveAccess(compiled, person([role]))
+      const view = viewDefinition(access, 'weld_log_grid', { models })?.view
+      return [...(view?.columns ?? []), ...(view?.imports?.others ?? [])].flatMap(
+        ({ path, together }) => (together === undefined ? [] : [[path, together] as const]),
+      )
+    }
+    const all = ['vt_date', 'vt_report_no', 'vt_result']
+    const asked = ['vt_date', 'vt_result', 'vt_report_no'].map((path) => [path, all])
+    expect(columns('subcon_quality')).toEqual(asked)
+    expect(columns('construction_engineer')).toEqual(asked)
+    for (const role of ['qc_engineer', 'project_manager', 'qc_inspector', 'client_qc', 'read_only'])
+      expect(columns(role), role).toEqual([])
   })
 
   // decision 0034 §1 and decision 0025 §3: the welding engineer adds to a list and changes nothing of it

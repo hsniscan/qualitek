@@ -1,5 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import type { ImportRunView } from '../api/imports-schema.ts'
+import type { UndoCheckResponse } from '../api/imports-client.ts'
 import type { RecordsClient } from '../api/records-client.ts'
 import type { ViewsClient } from '../api/views-client.ts'
 import { useSmallScreen } from '../grid/filters/use-small-screen.ts'
@@ -7,6 +8,7 @@ import type { Locale, Translate } from '../messages.ts'
 import { importSetup, loadImport } from '../modules/use-import.tsx'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import { labelText } from '../ui/show.ts'
+import { UndoTold } from './AskedText.tsx'
 import { wait } from './repeat.ts'
 import type { WorkSetup } from './sheet-work.ts'
 import { checkUndo, undoRun } from './undo-run.ts'
@@ -61,7 +63,10 @@ async function setupOf(
 
 type Asked =
   | { readonly what: 'leave' }
-  | { readonly what: 'undo'; readonly run: ImportRunView; readonly changedSince: number }
+  | ({ readonly what: 'undo'; readonly run: ImportRunView } & Pick<
+      UndoCheckResponse,
+      'changedSince'
+    > & { readonly proposals: UndoCheckResponse['proposals'] })
 type Going = {
   readonly Window: Awaited<ReturnType<typeof loadImport>>
   readonly setup: WorkSetup
@@ -120,7 +125,10 @@ function ImportActs(
       const answer = await checkUndo(tools, run.id)
       if (!answer.ok) say(answer.error.code === 'forbidden' ? 'undo_refused' : answer.error.code)
       else if (!answer.data.ok) say('undo_refused')
-      else setAsked({ what: 'undo', run: now, changedSince: answer.data.changedSince })
+      else {
+        const { changedSince, proposals } = answer.data
+        setAsked({ what: 'undo', run: now, changedSince, proposals })
+      }
     })
   const confirm = (): Promise<void> =>
     act(async () => {
@@ -193,12 +201,7 @@ function ImportActs(
           {asked.what === 'leave' ? (
             <p>{t('import_leave_help')}</p>
           ) : (
-            <>
-              <p>{t('import_undo_all')}</p>
-              {asked.changedSince === 0 ? null : (
-                <p>{t('import_undo_changed', { n: countText(asked.changedSince, locale) })}</p>
-              )}
-            </>
+            <UndoTold {...{ t, locale, ...asked }} />
           )}
         </ConfirmDialog>
       )}

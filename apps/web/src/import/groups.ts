@@ -48,6 +48,56 @@ export const writable = (
 ): readonly (ChangedCell & { readonly next: NonNullable<ChangedCell['next']> })[] =>
   cells.flatMap((cell) => (cell.next === null ? [] : [{ ...cell, next: cell.next }]))
 
+type Differs = Answer<'differs'>
+type Side = ChangedCell['next']
+/**
+ * A cell the person ticks. `asked`: what their side waits for there, which is taken back as the file says what stands
+ * there (decision 0034 §7); nothing of the record changes by it.
+ */
+export type TickCell = ReturnType<typeof writable>[number] & { readonly asked?: Side }
+
+/** What the next request would say of the row, with what it only takes back. */
+export function tickable(answer: Differs): readonly TickCell[] {
+  const cells = writable(answer.cells)
+  const { withdraws = [] } = answer
+  if (withdraws.length === 0) return cells
+  const back = withdraws.flatMap(({ path, now, asked, next }): readonly TickCell[] =>
+    next === null || cells.some((cell) => cell.path === path)
+      ? []
+      : [{ path, now, next, asked, wasEmpty: false, changedSince: false, approval: null }],
+  )
+  return [...cells, ...back]
+}
+
+/** Cells of a row with one tick; `paths`: also what is taken back with them although the file says nothing there. */
+export interface Unit {
+  readonly paths: readonly string[]
+  readonly cells: readonly TickCell[]
+}
+/**
+ * Fields that are decided together are ticked as one as soon as one of them waits for a yes (237): a half of them would
+ * be written at once, and stand beside the other half of an old result.
+ */
+export function unitOf(
+  answer: Differs,
+  path: string,
+  together: readonly string[] | undefined,
+): Unit {
+  const group = together ?? [path]
+  const cells = tickable(answer).filter((cell) => group.includes(cell.path))
+  const back = (answer.withdraws ?? []).filter((one) => group.includes(one.path))
+  const isOne = back.length > 0 || cells.some(({ approval }) => approval !== null)
+  if (!isOne) return { paths: [path], cells: cells.filter((cell) => cell.path === path) }
+  return { paths: [...new Set([...cells, ...back].map((one) => one.path))], cells }
+}
+
+/** `differs`: of these something is written at once; `approval`: all of it waits for a yes. */
+export type Kind = 'differs' | 'approval' | 'withdraws'
+export function kindOf({ cells }: Unit): Kind {
+  if (cells.some(({ approval }) => approval !== null)) return 'approval'
+  return cells.some(({ asked }) => asked === undefined) ? 'differs' : 'withdraws'
+}
+
 /**
  * Whether the file says another company than the one it is of, in a cell that is written, in one that is closed to the
  * person, or by a name that fits several others. An empty one in the program is no other.
@@ -69,7 +119,7 @@ export function groupOf(answer: RowAnswer, owner: string | undefined): Group {
     case 'new':
       return answer.similar.length > 0 ? 'similar' : 'new'
     case 'differs':
-      if (writable(answer.cells).length === 0) return 'same'
+      if (tickable(answer).length === 0) return 'same'
       if (isElsewhere(answer, owner)) return 'elsewhere'
       return answer.formerKey === null ? 'differs' : 'former'
     default:

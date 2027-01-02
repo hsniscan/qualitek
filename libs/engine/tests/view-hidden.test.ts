@@ -322,6 +322,32 @@ describe('what a file is uploaded with', () => {
     expect(answer({ ...HEADINGS, LOST: 'no_such_field' })).toBe(answer(HEADINGS))
   })
 
+  it('names what is decided together only as far as it is open', () => {
+    const answer = (groups: readonly (readonly string[])[], ...closed: string[]): string =>
+      JSON.stringify(
+        shown(
+          change(
+            withJobView({ columns: ['job_no', 'cost', 'pace'], imports: ['job_file'] }),
+            entry(HEADINGS),
+            { at: ['record_types', 'job', 'decided_together'], set: groups },
+            ...['cost', 'pace'].map((field): FixtureOp => ({
+              at: ['record_types', 'job', 'fields', field, 'replace_by'],
+              set: ['boss'],
+            })),
+            {
+              at: ['roles', 'reader'],
+              set: role({
+                records: { ...READS, job: [...READS.job, 'import', 'update'] },
+                ...(closed.length === 0 ? {} : { hidden_fields: { job: closed } }),
+              }),
+            },
+          ),
+        ),
+      )
+    expect(answer([['cost', 'pace']])).toContain('"together":["cost","pace"]')
+    expect(answer([['cost', 'pace']], 'cost')).toBe(answer([], 'cost'))
+  })
+
   it.each([['cost'], ['no_such_field']])(
     'is not there where the rows are found by %s, which is closed or gone',
     (field) => {
