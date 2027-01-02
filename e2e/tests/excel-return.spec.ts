@@ -335,8 +335,13 @@ test('a sorted file means what it meant, one sorted column is asked about, and a
 const withoutMark = (row: Row | undefined): Row => (row ?? []).with(0, null)
 const leave = async ({ dialog }: Log): Promise<void> => {
   const back = button(dialog, 'Geri dön')
-  for (let i = 0; i < 2 && (await back.isVisible()); i += 1) await back.click()
-  await button(dialog, 'Vazgeç').click()
+  const give = button(dialog, 'Vazgeç')
+  // One step at a time: the button of the step before is still there while the next one comes.
+  await expect(async () => {
+    if (!(await give.isVisible())) await back.click({ timeout: 1_000 })
+    await expect(give).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
+  await give.click()
   await expect(dialog).toHaveCount(0)
 }
 
