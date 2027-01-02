@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Son kararlar 31 Aralık 2026'da verildi (190 ile 213). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Son kararlar 2 Ocak 2027'de verildi (239 ile 250). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
@@ -368,6 +368,13 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 241. **Onay listesinde "Hepsini seç" yalnız ekrana gelen değerleri seçer** (2 Ocak 2027): görülmeyen değer onaylanmaz. (8-9)
 242. **"Değiştir" penceresinde dolu VT'yi değiştirmek de onaya gider** (2 Ocak 2027): tablo ile aynı davranır. Yapıldı (8-9f); weld'in satır menüsünde bugün "Değiştir" yoktur, ekleme formu olan türde görülür.
 243. **Weld log'da "Değiştir" olsun** (2 Ocak 2027): satırın menüsünde ve kartında; pencere kişinin yazabildiği alanları kartın bölümleriyle gösterir, dolu VT onaya gider. Yeni weld yine satırdan açılır. Yapıldı (8-9g).
+244. **Onay bekleyen sonuçlar Özet sayfasında değil, Site inspections'ta görünür** (2 Ocak 2027). Proje sahibinin sözü: "Site inspection kısmına eklenecek orası şuanda çok işlevsiz şuanki tasarımı yanlış. Orada fit-up talebi onayı VT talebi onayı vs yönetilecek ama şuanda sadece kaynakları gösteriyor." Özet kutusu yapılmaz. Sayfa, fit-up ve VT taleplerinin onaylandığı yer olarak yeniden tasarlanır; taşeronun onay bekleyen sonuçları da (232. karar) oraya girer. O güne kadar Weld log'un üstündeki şerit durur. Muayene adımlarıyla birlikte 4. aşamada yapılır (47. karar); taslağı önce proje sahibine gösterilir.
+245. **"Değiştir" penceresinde boş NDT yöntemleri katlı kalır** (2 Ocak 2027): yalnız başlığı görünür, basınca alanları açılır. Bugünkü hal budur.
+246. **Sıradaki parça Excel'e aktarmadır (6-6)** (2 Ocak 2027); dosyadaki yeni sütunu tabloya eklemek (8b) ondan sonra gelir.
+247. **Excel'e aktarma ekranının taslağı onaylandı** (2 Ocak 2027): tablonun üstündeki "Excel'e aktar" süzülmüş kayıtları indirir; dosya düzeltilip "Excel yükle" ile geri verilir, program yalnız değiştirilen hücreleri yazar. Kayıt: karar 0035 §7.
+248. **Dosyaya girecek sütunlar her seferinde seçilir** (2 Ocak 2027): "Ekranda gördüğüm sütunlar" hazır seçilidir, öteki seçenek "Tablonun bütün sütunları"dır. Kayıt: karar 0035 §3.
+249. **Aktarılan dosyada silinen değer sorulur ve işaretsiz gelir** (2 Ocak 2027): işaretlenmezse programda kalır. Kayıt: karar 0035 §6.
+250. **Excel'de kopyalanıp numarası değiştirilen satır topluca sorulur** (2 Ocak 2027): "yeni kayıt olarak açılsın mı"; sorulmadan açılmaz. Kayıt: karar 0035 §5.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
