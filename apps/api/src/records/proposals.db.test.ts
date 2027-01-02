@@ -29,6 +29,8 @@ let place: Place
 let staff: Person
 let sub: Person
 let other: Person
+/** Says yes to the VT, and sees the report no of it in no column. */
+let inspector: Person
 let company = ''
 let iso = ''
 /** With a VT that was accepted; version 1. */
@@ -74,6 +76,7 @@ beforeAll(async () => {
   const partyId = await newParty(place, 'main_contractor')
   staff = await newMember(app, h.db, place, { roleKeys: ['project_manager'], partyId })
   sub = await newMember(app, h.db, place, { roleKeys: ['subcon_quality'], partyId: company })
+  inspector = await newMember(app, h.db, place, { roleKeys: ['qc_inspector'], partyId })
   other = await newMember(app, h.db, place, {
     ...{ roleKeys: ['subcon_quality'], partyId: await newParty(place, 'subcontractor') },
   })
@@ -199,6 +202,22 @@ it('the main company lists what waits, says yes and no, and the subcontractor is
     const res = await call(app, address, { cookie: who.user.cookie })
     return ((await res.json()) as Told).data
   }
+  // what the places are called comes with them, for the tables that have no column for them
+  const both = (data: Told['data']): object => ({ fields: data['fields'], lists: data['lists'] })
+  const named = {
+    fields: {
+      vt_report_no: { name: { en: 'VT report no' }, type: 'text' },
+      vt_result: { name: { en: 'VT result' }, type: 'choice' },
+    },
+  }
+  for (const who of [staff, inspector, sub]) {
+    const page = both((await ask(who, `${at}/list`, mine)).data)
+    expect(page).toMatchObject(named)
+    expect(JSON.stringify(page)).toContain('"en":"Rejected"')
+  }
+  expect(both((await ask(other, `${at}/list`, mine)).data)).toEqual({ fields: {}, lists: {} })
+  expect(both(await get(inspector, 'groups'))).toMatchObject(named)
+  expect(both(await get(sub, 'groups'))).toEqual({ fields: {}, lists: {} })
   const { toDecide } = (await get(staff, 'count')) as { toDecide: { values: number } }
   expect(toDecide.values).toBeGreaterThanOrEqual(2)
   expect(await get(other, 'count')).toMatchObject({ toDecide: { values: 0 }, own: { open: 0 } })

@@ -2,6 +2,8 @@ import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { Proposal } from '../api/proposals-schema.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
+import { typeInto } from '../grid/write/test-table.tsx'
+import { press } from '../modules/test-card-writes.ts'
 import {
   cardAddress,
   historyOf,
@@ -20,6 +22,7 @@ import {
   choose,
   click,
   fail,
+  hang,
   networkDown,
   ok,
   select,
@@ -28,7 +31,7 @@ import {
   type Handler,
 } from '../test/harness.tsx'
 import { HOLD_MS } from '../ui/hold.ts'
-import { groupOf, SOUTH, waits } from './test-proposals.ts'
+import { groupOf, namesFor, SOUTH, waits } from './test-proposals.ts'
 
 // The strip, the list of whoever decides and "Önerilerim" (decision 0034 §7; decisions 232 to 238), over a table of lifts,
 // of which the program has never heard.
@@ -84,6 +87,7 @@ async function open({ groups = {}, own = [], routes = {}, path }: World): Promis
     }),
     [GROUPS]: said({
       groups: Object.entries(groups).map(([like, rows]) => groupOf(like, rows)),
+      ...namesFor(all),
     }),
     [LIST]: (body) => {
       const { side, like, status, path, recordIds } = body as Asked
@@ -94,7 +98,7 @@ async function open({ groups = {}, own = [], routes = {}, path }: World): Promis
           (path === undefined || one.path === path) &&
           (recordIds?.includes(one.recordId) ?? true),
       )
-      return said({ proposals, hasMore: false })(body)
+      return said({ proposals, hasMore: false, ...namesFor(proposals) })(body)
     },
     [REVERT]: ok({ operationId: 'op-10', reverted: 2, skipped: [] }),
     ...routes,
@@ -336,7 +340,7 @@ it('says that the list could not be read, and reads it once more', async () => {
   const api = await open({ groups: TWO, routes: { [GROUPS]: fail(500, 'internal_error') } })
   await openList()
   expect(dialog()).toContain('Liste okunamadı.')
-  api.routes.set(GROUPS, ok({ groups: [], stamp: 'first' }))
+  api.routes.set(GROUPS, ok({ groups: [], fields: {}, lists: {}, stamp: 'first' }))
   await click(button('Yeniden dene'))
   await settle()
   expect(dialog()).toContain('Onay bekleyen sonuç yok.')
@@ -417,4 +421,148 @@ it('the history of a record says who had asked for a value', async () => {
   await click(document.querySelector('[role=tab][id$=history]') as HTMLElement)
   await settle()
   expect(document.body.textContent).toContain('Öneren: Ada Örnek')
+})
+
+it('says what is asked for by name where the table has no column for it, and it can be accepted', async () => {
+  const api = await open({
+    groups: {
+      a: [
+        waits('a1', 'w1', { path: 'rt.result', value: 'acc' }),
+        waits('a2', 'w1', { path: 'ut.result', value: 'rej', before: 'acc' }),
+        waits('a3', 'w1', { path: 'rt.length', value: 4.5 }),
+        waits('a4', 'w1', { path: 'day', value: '2027-01-03' }),
+      ],
+    },
+    routes: { [ACCEPT]: ok({ operationId: 'op-9', written: ['a2'], already: [], skipped: [] }) },
+  })
+  await openList()
+  const lines = [...document.querySelectorAll('.proposals-value label')].map(
+    ({ textContent }) => textContent,
+  )
+  for (const [n, parts] of [
+    ['RT (Radiography), Result', 'boş', 'Accepted'],
+    ['UT (Ultrasonic), Result', 'Accepted', 'Rejected'],
+    ['RT (Radiography), Length', 'boş', '4,5 mm'],
+    ['Gün', 'boş', '03.01.2027'],
+  ].entries())
+    for (const part of parts) expect(lines[n]).toContain(part)
+  expect([...select('Alan').options].map(({ text }) => text)).toContain('UT (Ultrasonic), Result')
+  await click(boxOf('UT (Ultrasonic), Result'))
+  await click(button('1 değeri onayla'))
+  await settle()
+  expect(sent(api, ACCEPT)).toMatchObject([{ ids: ['a2'] }])
+})
+
+it('what nobody can name is not accepted, only rejected, and that is said', async () => {
+  await open({ groups: { a: [waits('a1', 'w1', { path: 'mystery' }), waits('a2', 'w2')] } })
+  await openList()
+  expect(dialog()).toContain('Adı bilinmeyen alan')
+  expect(dialog()).toContain('Hangi alan ya da değer olduğu okunamadı. Onaylanamaz')
+  await click(boxOf('Hepsini seç (1)'))
+  expect(boxOf('Adı bilinmeyen alan').checked).toBe(false)
+  await click(boxOf('Adı bilinmeyen alan'))
+  expect(button('1 değeri onayla').getAttribute('aria-disabled')).toBe('false')
+  expect(dialog()).toContain('1 tanesi onaylanamaz, yalnız reddedilebilir.')
+})
+
+it('no box and no yes until it is known what else waits for the same places', async () => {
+  const lost = { is: true }
+  const groups = {
+    a: [waits('a1', 'w1', { value: 'REJ' })],
+    b: [waits('b1', 'w1', { party: SOUTH, value: 'REP' })],
+  }
+  const api = await open({ groups })
+  const list = api.routes.get(LIST)
+  api.routes.set(LIST, (body) =>
+    lost.is && (body as Asked).recordIds !== undefined
+      ? fail(500, 'internal_error')(body)
+      : (list ?? hang)(body),
+  )
+  await openList()
+  expect(dialog()).toContain('Liste okunamadı.')
+  expect([boxOf('Hepsini seç').disabled, boxOf('W1, hepsini seç').disabled]).toEqual([true, true])
+  await click(boxOf('REJ'))
+  expect(button('1 değeri onayla').getAttribute('aria-disabled')).toBe('true')
+  lost.is = false
+  await click(button('Yeniden dene'))
+  await settle()
+  expect(dialog()).toContain('Aynı yere başka bir öneri de var: REP (Güney Boru).')
+  expect(button('1 değeri onayla').getAttribute('aria-disabled')).toBe('false')
+})
+
+it('a second press of the yes does not stop it', async () => {
+  await open({ groups: TWO, routes: { [ACCEPT]: hang } })
+  await openList()
+  await click(boxOf('W3, hepsini seç'))
+  await click(button('1 değeri onayla'))
+  await click(button('Durdur'))
+  expect(dialog()).not.toContain('Gönderilen bölüm bitince duracak')
+  await held()
+  await click(button('Durdur'))
+  expect(dialog()).toContain('Gönderilen bölüm bitince duracak')
+})
+
+it('nothing is accepted while something typed in the table is not saved', async () => {
+  const update = `POST ${under}/records/lift/${liftId(0)}/update`
+  const api = await open({ groups: TWO, routes: { [update]: fail(403, 'forbidden') } })
+  const cell = document.querySelector('.grid-body [data-row="0"] [data-column="1"]')
+  await click(cell as HTMLElement)
+  await press('y')
+  typeInto('yarım')
+  await press('Enter')
+  await press('Escape')
+  await settle()
+  expect(api.calledWith(update)).toHaveLength(1)
+  await openList()
+  await click(boxOf('W3, hepsini seç'))
+  expect(dialog()).toContain('Tabloda kaydedilmemiş yazı var.')
+  expect(button('1 değeri onayla').getAttribute('aria-disabled')).toBe('true')
+  await click(button('1 değeri onayla'))
+  await settle()
+  expect(api.calledWith(ACCEPT)).toHaveLength(0)
+  // a no writes nothing into the records
+  expect(button('Reddet').getAttribute('aria-disabled')).toBe('false')
+})
+
+const confirmBack = async (): Promise<void> => {
+  await click(document.querySelector('.proposals-table button') as HTMLElement)
+  const confirm = [...document.querySelectorAll('dialog .button-primary')].find(
+    ({ textContent }) => textContent === 'Geri çek',
+  )
+  await click(confirm as HTMLElement)
+  await settle()
+}
+it('of a proposal taken back without an answer the list says what became of it', async () => {
+  const mine = waits('m1', 'w1', { canDecide: false, canWithdraw: true, path: 'ut.result' })
+  const api = await open({ own: [mine], routes: { [WITHDRAW]: fail(500, 'internal_error') } })
+  await click(button('Önerilerim, 1 değer onay bekliyor'))
+  await settle()
+  expect(dialog()).toContain('UT (Ultrasonic), Result')
+  const [lists, counts] = [LIST, COUNT].map((key) => api.calledWith(key).length)
+  await confirmBack()
+  expect(dialog()).toContain('öneri geri çekilmiş olabilir')
+  expect(dialog()).not.toContain('Geri çekilemedi')
+  expect(api.calledWith(LIST).length).toBeGreaterThan(lists ?? 0)
+  expect(api.calledWith(COUNT).length).toBeGreaterThan(counts ?? 0)
+})
+
+it('“Önerilerim” begins anew once the last of the list is gone', async () => {
+  const own = ['m1', 'm2', 'm3'].map((id) => waits(id, id, { canDecide: false }))
+  const api = await open({ own })
+  const page = (rows: readonly Proposal[], hasMore: boolean): Handler =>
+    ok({ proposals: rows, hasMore, ...namesFor(rows), stamp: 'first' })
+  const pages: Handler[] = [
+    page(own.slice(0, 2), true),
+    fail(404, 'not_found'),
+    page([own[0], own[2]] as readonly Proposal[], false),
+  ]
+  api.routes.set(LIST, (body) => (pages.shift() ?? hang)(body))
+  await click(button('Önerilerim, 3 değer onay bekliyor'))
+  await settle()
+  await click(button('Daha fazla göster'))
+  await settle()
+  expect(dialog()).not.toContain('Liste okunamadı.')
+  const keys = [...document.querySelectorAll('.proposals-table tbody th')]
+  expect(keys.map(({ textContent }) => textContent)).toEqual(['M1', 'M3'])
+  expect(sent(api, LIST).at(-1)).toEqual({ side: 'own', status: 'open' })
 })

@@ -2,24 +2,24 @@
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { RecordGrant } from '../../access/grant.ts'
+import { namesOf } from './names.ts'
 import { stillAsked } from './open.ts'
-import { among, conditionsOf, fileNames, partyTeller, waitingFields } from './read.ts'
-import type { ProposalGroup, ProposalReader } from './types.ts'
+import { among, conditionsOf, fileNames, partyTeller, pathsOf, waitingFields } from './read.ts'
+import type { ProposalGroup, ProposalGroups, ProposalReader } from './types.ts'
 
 interface Found extends Omit<ProposalGroup, 'party' | 'upload'> {
   readonly partyId: string | null
   readonly runId: string | null
 }
 
-/** The oldest first. */
 export async function groupProposals(
   tx: ScopedDb,
   reader: ProposalReader,
   grant: RecordGrant<'read'>,
-): Promise<readonly ProposalGroup[]> {
+): Promise<ProposalGroups> {
   const { type } = grant
   const fields = waitingFields(reader, type)
-  if (fields.length === 0) return []
+  if (fields.length === 0) return { groups: [], fields: {}, lists: {} }
   const { rows } = await sql<Found>`
     select min(v.id::text) as like, v.party_id as "partyId", v.run_id as "runId", count(*)::int as values,
            count(distinct v.record_id)::int as records, array_agg(distinct v.path) as paths,
@@ -36,9 +36,15 @@ export async function groupProposals(
     reader,
     rows.flatMap(({ runId }) => runId ?? []),
   )
-  return rows.map(({ partyId, runId, ...group }) => ({
-    ...group,
-    party: partyOf(partyId),
-    upload: runId === null ? null : { runId, fileName: files.get(runId) ?? null },
-  }))
+  return {
+    groups: rows.map(({ partyId, runId, ...group }) => ({
+      ...group,
+      party: partyOf(partyId),
+      upload: runId === null ? null : { runId, fileName: files.get(runId) ?? null },
+    })),
+    ...namesOf(
+      ...([reader, type, pathsOf(fields)] as const),
+      rows.flatMap(({ paths }) => paths),
+    ),
+  }
 }

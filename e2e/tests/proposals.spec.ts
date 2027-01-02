@@ -2,7 +2,15 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
 import { person } from '../src/people.ts'
 import { cardLog, PHONE, WIDE } from '../src/record-card.ts'
-import { changeRecord, proposeChange, uploadRows } from '../src/requests.ts'
+import {
+  accept,
+  addParty,
+  changeRecord,
+  invite,
+  proposeChange,
+  register,
+  uploadRows,
+} from '../src/requests.ts'
 import { button } from '../src/screens.ts'
 import { cell, status, table } from '../src/weld-cells.ts'
 
@@ -167,4 +175,57 @@ test('on a phone a yes is said with a finger and taken back, of a list of many p
   await undo.tap()
   await expect(list(page)).toContainText('200 Weld eski değerine döndü.')
   await page.screenshot({ path: test.info().outputPath('telefon-geri.png') })
+})
+
+test('a value is called by its name where the table has no column for it', async ({
+  visitor,
+  installation,
+}) => {
+  const log = await cardLog(visitor, installation, { name: 'Ela Örnek', welds: 20 })
+  const { owner, project, address } = log
+  const sub = await visitor(WIDE)
+  await log.joins(sub, person('Ali Deneme'), 'Taşeron A')
+  const ndt = { rt: { result: 'acc' }, ut: { result: 'rej' } }
+  await uploadRows(sub, project, SUB_UPLOAD, [{ id: log.weld(2), changes: { ndt } }], 2)
+  const { page } = owner
+  const value = (on: Page, name: string): Locator => values(on).filter({ hasText: name })
+
+  await test.step('RT and UT are told apart over a table of the site inspections', async () => {
+    await page.goto(`/projects/${project.projectId}/m/inspections/weld_submit_grid`)
+    await openList(page).click()
+    await expect(values(page)).toHaveCount(2)
+    await expect(value(page, 'RT (Radiography), Result')).toContainText('Accepted')
+    await expect(value(page, 'UT (Ultrasonic testing), Result')).toContainText('Rejected')
+    await page.screenshot({ path: test.info().outputPath('baska-tablo.png') })
+  })
+
+  await test.step('who sees the report no of the VT in no column accepts it by its name', async () => {
+    await proposeChange(sub, project, ['weld', log.weld(0)], {
+      vt_result: 'rej',
+      vt_report_no: 'VT-77',
+    })
+    const inspector = await visitor(WIDE)
+    const who = person('Oya Deneme')
+    await register(inspector, who)
+    const partyId = await addParty(owner, project, 'Örnek Montaj', 'main_contractor')
+    const choice = { partyId, roleKeys: ['qc_inspector'] }
+    await accept(inspector, await invite(owner, project, who.email, choice))
+    await inspector.page.goto(address)
+    await openList(inspector.page).click()
+    await expect(values(inspector.page)).toHaveCount(2)
+    await expect(value(inspector.page, 'VT report no')).toContainText('VT-77')
+    await inspector.page.screenshot({ path: test.info().outputPath('inspector.png') })
+    await value(inspector.page, 'VT report no').getByRole('checkbox').check()
+    const go = button(list(inspector.page), '1 değeri onayla')
+    await ready(go)
+    await go.click()
+    await expect(list(inspector.page)).toContainText('1 değer yazıldı.')
+  })
+
+  await test.step('the subcontractor reads the same names', async () => {
+    await sub.page.goto(`/projects/${project.projectId}/m/inspections/weld_submit_grid`)
+    await button(sub.page, 'Önerilerim, 3 değer onay bekliyor').click()
+    await expect(list(sub.page)).toContainText('UT (Ultrasonic testing), Result')
+    await expect(list(sub.page)).toContainText('RT (Radiography), Result')
+  })
 })

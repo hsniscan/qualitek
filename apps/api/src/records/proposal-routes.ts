@@ -169,7 +169,7 @@ export function proposalRoutes(
     params: typeParams,
     atOnce: reads,
     handler: async ({ records, grant }) =>
-      replyOk({ groups: await records.proposalGroups(grant), stamp: await records.stamp() }),
+      replyOk({ ...(await records.proposalGroups(grant)), stamp: await records.stamp() }),
   })
 }
 

@@ -1,10 +1,17 @@
 import { memo, useEffect, useId, useRef, type ReactElement } from 'react'
 import type { Proposal, ProposalGroup } from '../api/proposals-schema.ts'
-import type { TableView } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
 import { formatDay } from '../ui/show.ts'
 import { windowText, type WindowKey } from './messages-windows.ts'
-import { byRecord, chosenByBox, columnOf, isAcceptable, spotOf, valueText } from './proposals.ts'
+import {
+  byRecord,
+  chosenByBox,
+  isAcceptable,
+  isNamed,
+  spotOf,
+  valueText,
+  type Names,
+} from './proposals.ts'
 import type { WaitingState } from './waiting-list.ts'
 import { fieldText, whoText } from './window-props.ts'
 
@@ -13,9 +20,11 @@ const ARROW = ' → '
 
 interface Around {
   readonly context: CellContext
-  readonly view: TableView
+  readonly names: Names
   readonly timeZone: string
   readonly spots: WaitingState['spots']
+  /** What else waits for the same places is known. */
+  readonly isSure: boolean
   readonly onChoose: (one: Proposal, isChosen: boolean) => void
   readonly onChooseAll: (rows: readonly Proposal[], isChosen: boolean) => void
 }
@@ -69,18 +78,19 @@ const isSameRecord = (one: RecordRowsProps, other: RecordRowsProps): boolean =>
   one.picked === other.picked &&
   one.spots === other.spots &&
   one.context === other.context &&
-  one.view === other.view &&
+  one.names === other.names &&
+  one.isSure === other.isSure &&
   one.rows.length === other.rows.length &&
   one.rows.every((row, n) => row === other.rows[n])
 
 const RecordRows = memo(function RecordRows(props: RecordRowsProps): ReactElement {
-  const { context, view, rows, picked, spots, onChoose, onChooseAll } = props
+  const { context, names, rows, picked, spots, isSure, onChoose, onChooseAll } = props
   const { locale } = context
   const say = (key: WindowKey, params?: Readonly<Record<string, string>>): string =>
     windowText(locale, key, params)
   const key = rows[0]?.recordKey ?? say('no_number')
   const chosen = new Set(picked.split(' '))
-  const boxed = chosenByBox(rows, spots)
+  const boxed = chosenByBox(rows, spots, names)
   const count = boxed.filter(({ id }) => chosen.has(id)).length
   const isWhole = boxed.length > 0 && count === boxed.length
   const boxRef = useRef<HTMLInputElement>(null)
@@ -97,7 +107,7 @@ const RecordRows = memo(function RecordRows(props: RecordRowsProps): ReactElemen
           ref={boxRef}
           type="checkbox"
           aria-label={say('choose_record', { key })}
-          disabled={boxed.length === 0}
+          disabled={!isSure || boxed.length === 0}
           checked={isWhole}
           onChange={() => {
             onChooseAll(boxed, !isWhole)
@@ -115,7 +125,7 @@ const RecordRows = memo(function RecordRows(props: RecordRowsProps): ReactElemen
         {rows.map((one) => (
           <ValueRow
             key={one.id}
-            {...{ context, view, one, keyText: key, onChoose }}
+            {...{ context, names, one, keyText: key, onChoose }}
             isChosen={chosen.has(one.id)}
             others={(spots.get(spotOf(one)) ?? []).filter(({ id }) => id !== one.id)}
           />
@@ -127,13 +137,13 @@ const RecordRows = memo(function RecordRows(props: RecordRowsProps): ReactElemen
 
 function ValueRow({
   context,
-  view,
+  names,
   one,
   keyText,
   isChosen,
   others,
   onChoose,
-}: Pick<Around, 'context' | 'view' | 'onChoose'> & {
+}: Pick<Around, 'context' | 'names' | 'onChoose'> & {
   readonly one: Proposal
   readonly keyText: string
   readonly isChosen: boolean
@@ -145,10 +155,17 @@ function ValueRow({
     windowText(locale, key, params)
   const noteId = useId()
   const { path, before, value, now, isChanged, isUnreadable, isOvertaken } = one
-  const column = columnOf(view, path)
-  const text = (said: unknown): string => valueText(said, column, context) ?? say('empty')
+  const text = (said: unknown): string => valueText(said, path, names, context) ?? say('empty')
+  const isOpen = isAcceptable(one, names)
+  const closed = isUnreadable
+    ? [say('unreadable')]
+    : isChanged
+      ? [say('changed', { now: text(now) })]
+      : isNamed(one, names)
+        ? []
+        : [say('unnamed')]
   const notes = [
-    ...(isUnreadable ? [say('unreadable')] : isChanged ? [say('changed', { now: text(now) })] : []),
+    ...closed,
     ...(others.length === 0
       ? []
       : [
@@ -162,10 +179,10 @@ function ValueRow({
               .join(', '),
           }),
         ]),
-    ...(isOvertaken && isAcceptable(one) ? [say('overtaken')] : []),
+    ...(isOvertaken && isOpen ? [say('overtaken')] : []),
   ]
   return (
-    <li className={isAcceptable(one) ? 'proposals-value' : 'proposals-value is-closed'}>
+    <li className={isOpen ? 'proposals-value' : 'proposals-value is-closed'}>
       <label>
         <input
           type="checkbox"
@@ -176,7 +193,7 @@ function ValueRow({
           }}
         />
         <span className="visually-hidden">{keyText} </span>
-        <span className="proposals-field">{fieldText(view, path, context)}</span>
+        <span className="proposals-field">{fieldText(names, path, context)}</span>
         <span>
           <span className="visually-hidden">{say('from')} </span>
           <span className="proposals-old">{text(before)}</span>

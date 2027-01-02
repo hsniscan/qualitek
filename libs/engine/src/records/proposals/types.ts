@@ -1,5 +1,6 @@
 /** What is told of a value that waits for the yes of the main company (decision 0034 §7). */
 import type { JsonValue } from '@qualitek/definition'
+import type { PastField, PastFields } from '../../access/past-fields.ts'
 import type { Named, ToldValue } from '../../access/told.ts'
 import type { RecordReader } from '../read/load.ts'
 
@@ -73,7 +74,16 @@ export interface ToldProposal {
   readonly canWithdraw: boolean
 }
 
-export interface ProposalPage {
+/** What a place is called and how its values are read, for a page that has no column for it. */
+export type ProposalField = Pick<PastField, 'name' | 'type' | 'unit' | 'list'>
+/** Of the places this answer speaks of, and of no other. */
+export interface ProposalNames {
+  /** By `path`. */
+  readonly fields: Readonly<Record<string, ProposalField>>
+  readonly lists: PastFields['lists']
+}
+
+export interface ProposalPage extends ProposalNames {
   /** By the number of their record, those of one record together. */
   readonly proposals: readonly ToldProposal[]
   readonly hasMore: boolean
@@ -93,6 +103,11 @@ export interface ProposalGroup {
   /** When the first and the last of them were asked for. */
   readonly from: Date
   readonly until: Date
+}
+
+export interface ProposalGroups extends ProposalNames {
+  /** The oldest first. */
+  readonly groups: readonly ProposalGroup[]
 }
 
 export interface ProposalCounts {

@@ -46,7 +46,10 @@ export type { ProposalsWithdrawn, WithdrawAsked } from './records/proposals/with
 export { PROPOSAL_STATUSES } from './records/proposals/types.ts'
 export type {
   ProposalCounts,
+  ProposalField,
   ProposalGroup,
+  ProposalGroups,
+  ProposalNames,
   ProposalPage,
   ProposalReader,
   ProposalsAsked,
