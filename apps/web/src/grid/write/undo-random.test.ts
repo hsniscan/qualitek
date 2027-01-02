@@ -1042,6 +1042,8 @@ const FALLEN: readonly { readonly seed: number; readonly others: boolean }[] = [
   { seed: 90_491, others: false },
   // typed the size in the card, saw in the list what somebody else had written, and typed over the rule's while it went back
   { seed: 142_536, others: false },
+  // typed the number that stood there before, over one of theirs the list had not shown, in a record somebody had deleted
+  { seed: 184_319, others: true },
 ]
 /** The longer it goes on, the likelier something happens after which less is known: every third one is short. */
 const stepsOf = (seed: number): number => (seed % 3 === 0 ? 12 : 40)

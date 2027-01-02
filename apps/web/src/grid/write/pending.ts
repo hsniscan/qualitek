@@ -25,7 +25,7 @@ import { withWhatGoes } from './goes-with.ts'
 import { foundTogether } from './found-beside.ts'
 import { textOfBoth } from './link-change.ts'
 import type { Beside, Lookup } from './lookup.ts'
-import { isOwnThere, ownSince, type OwnChange } from './own-changes.ts'
+import { isOwnThere, isWrittenSince, ownSince, type OwnChange } from './own-changes.ts'
 import type { CellValue } from './read-cell.ts'
 import type { RefusalCode } from './refusal-text.ts'
 
@@ -828,6 +828,7 @@ export function decide(one: Pending, row: ReadRow | null, changes: readonly OwnC
     !isText &&
     one.isOverAsked !== true &&
     cells.every(isMine) &&
+    !cells.some(({ spot }) => isWrittenSince(changes, row, spot, plainIn(row, spot))) &&
     (clashes > 0 || cells.every(isAsBefore))
   )
     return { is: 'drop' }
