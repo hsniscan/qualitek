@@ -208,6 +208,18 @@ cells[].changedSince: true; cells[].sinceUnknown?: true // aktarıldıktan sonra
 - "Bilinmiyor" üç yerdedir: yerdeki değişiklik kişinin görmediği bir bağsa, işaret tanınmadıysa, `other` ile başka kayıt seçildiyse (dosya onu hiç göstermedi).
 - Sürdürülen yüklemenin kendi yazdığı "sonradan değişmiş" sayılmaz. Yarım kalan yüklemede açılmış kopya yeniden sorulur ve `holders` içinde gelir.
 
+## 6-6c2'nin notları (geri yüklemenin ekranı)
+
+- Kod `apps/web/src/import/`: `own-work.ts` (Worker: dokunulmuş hücre, kopyalar, karışmış sütun, özet sayıları), `OwnPart.tsx` (listeler), `session.ts` içinde `openMarked` (işaretler 400'er açılır). İşaretler açılamazsa dosya okunmaz: bilinmeden sürseydi her satır dokunulmuş sayılırdı.
+- Yeni gruplar `renumbered`, `copied`, `taken` ve `lost`tur; cevaplanmayan satır yazılmaz ve "Yazılmayanlar" dosyasına girer. Kopyada "numarası değişti" seçeneği yoktur.
+- Numaradaki bağa (izometri) dokunulunca ona dayanan kısa bağ da (spool) dokunulmuş sayılır ve yeni izometride aranır.
+- **Kesilmiş metin:** özeti artık yalnız "kesilmiş" der, kalan metni katmaz (`saidBy`). Kişi metni kısaltsa da hücre tanınır, yüklenmez ve "Yazılmayanlar"da nedeniyle durur; kopyadan açılan kayda da yarım metin girmez. Hâlâ sınır boyundaki metne dokunulup dokunulmadığı bilinemez; bu yüzden bütün kesilmiş hücrelerin sayısı özette hep söylenir.
+- "Size sorulan hücreler" üç nedeni satır satır yazar: aktarıldıktan sonra değişmiş, değişip değişmediği bilinmiyor, dosyada dokunulup dokunulmadığı bilinmiyor.
+- Karışmış sütunda boşaltılan hücrenin eski değeri bilinmez, yer değiştirmiş olabileceği varsayılır: fazla sorabilir, eksik sormaz.
+- Boşaltılan hücre 6-6d'ye kadar yazılmaz, sayısı ve yeri söylenir.
+- Kişinin yazamadığı sütun (proje yöneticisinde NDT oranı) kopyadan açılan kayda da girmez; değeri programın kuralı verir.
+- Hız (`node src/import/test-own-speed.ts`, `apps/web` içinde, ağ hariç): 30.000 satır, 60 sütun, 50 dokunulmuş satır 9,5 sn; bunun 8,8 sn'si özetlerdir, en uzun parça 0,15 sn. İşaretler 75 istekte açılır.
+
 ## Kabul ölçütleri
 
 - **E1** `docs/05`'in beş "(6-6)" ölçütü. Birinci ölçüt ana firma ve taşeronla, her hazır yüklenebilir türde, tarayıcıda gerçek dosyayla sınanır; Excel'in dosyayı açıp kaydetmesi taklit edilir (metin `sharedStrings`, sütun biçimleri).

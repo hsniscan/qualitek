@@ -8,6 +8,16 @@ export type ChangedCell = Answer<'differs'>['cells'][number] & {
   readonly isTouchUnknown?: true
 }
 
+/**
+ * A stored number as people read it, as `showKey` of the server does (model/key.ts). A company in it is left out: only its
+ * key stands there, and that is no name.
+ */
+export const numberText = (key: string): string =>
+  (key.match(/(?:[^|\\]|\\.)+/gsu) ?? [])
+    .filter((part) => !part.startsWith('@'))
+    .map((part) => part.replace(/\\(.)/gsu, '$1'))
+    .join(' / ')
+
 /** A row the server is not asked about. */
 export interface OwnRefusal {
   readonly is: 'own'

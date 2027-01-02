@@ -33,6 +33,8 @@ interface RowFacts {
   /** Columns of which it is not known, as this person does not see all of the field. */
   readonly unsure: ReadonlySet<number>
   readonly emptied: ReadonlySet<number>
+  /** Their end never came into the file: what stands there is not the value, whatever was done to it. */
+  readonly cut: ReadonlySet<number>
 }
 export interface OwnSum {
   readonly day: string
@@ -42,6 +44,8 @@ export interface OwnSum {
   /** Rows that are not sent at all. */
   readonly untouched: number
   readonly emptied: number
+  /** Cells whose text Excel could not hold, in all of the file: none of them is written. */
+  readonly cut: number
   /** Most of the rows have another number than they had: one column may have been sorted by itself. */
   readonly isScattered: boolean
   readonly mixed: readonly MixedAsked[]
@@ -59,7 +63,7 @@ interface Mapped {
   readonly hasSeconds: boolean
 }
 
-/** As much as a cell of Excel holds: what is as long was cut, and would be written without its end. */
+/** As much as a cell of Excel holds: what is as long may have been cut, also where no mark says so. */
 const LONGEST = 32_766
 const CLOSED: ReadonlySet<string> = new Set(Object.values(CLOSED_WORDS))
 const isBlank = (raw: CellValue | undefined): boolean => shownText(raw ?? null).trim() === ''
@@ -121,10 +125,13 @@ export class OwnWork {
     this.#sent.forEach((row, i) => {
       const { mark, digests } = markOf(own.marks.get(row.number))
       const keys = rows[i] ?? null
-      const [touched, unsure, emptied] = [new Set<number>(), new Set<number>(), new Set<number>()]
+      const [touched, unsure] = [new Set<number>(), new Set<number>()]
+      const [emptied, cut] = [new Set<number>(), new Set<number>()]
       own.paths.forEach((path, at) => {
         if (path === null) return
         const raw = row.cells[at] ?? null
+        const isLong = typeof raw === 'string' && raw.length >= LONGEST
+        if (isLong) cut.add(at)
         const place = placeOf.get(path)
         const key = place === undefined ? null : (keys?.[place] ?? null)
         const was =
@@ -134,10 +141,17 @@ export class OwnWork {
           return
         }
         if (this.#isAsItWas(key, was, raw)) return
+        if (this.#marks.digestBy(key, saidBy(null, 'cut')) === was && !isBlank(raw)) {
+          cut.add(at)
+          // As long as it was: nobody can say whether it was touched.
+          if (isLong) return
+        }
         touched.add(at)
         if (isBlank(raw)) emptied.add(at)
       })
-      this.#facts.set(row.number, { mark, isKnown: keys !== null, touched, unsure, emptied })
+      this.#facts.set(row.number, {
+        ...{ mark, isKnown: keys !== null, touched, unsure, emptied, cut },
+      })
     })
     this.#at += this.#sent.length
     this.#sent = []
@@ -147,8 +161,7 @@ export class OwnWork {
     const is = (said: string): boolean => this.#marks.digestBy(key, said) === was
     if (is(saidBy(raw === '' ? null : raw))) return true
     // The words for what is closed were written there, or nothing by now: they are no value.
-    if ((isBlank(raw) || isClosedWord(raw)) && is(saidBy(null, 'closed'))) return true
-    return typeof raw === 'string' && raw.length >= LONGEST && is(saidBy(raw, 'cut'))
+    return (isBlank(raw) || isClosedWord(raw)) && is(saidBy(null, 'closed'))
   }
 
   // ------------------------------------------------------------------------- which rows are looked at
@@ -187,7 +200,7 @@ export class OwnWork {
     this.#untouched = rows.length - kept.length
     return kept
   }
-  #look({ number, cells }: SheetRow, { isKnown, touched, unsure, emptied }: RowFacts): void {
+  #look({ number, cells }: SheetRow, { isKnown, touched, unsure, emptied, cut }: RowFacts): void {
     const paths = new Set<string>()
     const aside: AsideCell[] = []
     this.#mapping.forEach((path, at) => {
@@ -201,13 +214,12 @@ export class OwnWork {
         return
       }
       const isKey = path !== null && this.#targets.get(path)?.key !== undefined
-      if (unsure.has(at) && path !== null) paths.add(path)
+      if (unsure.has(at) && !cut.has(at) && path !== null) paths.add(path)
       if (!touched.has(at)) return
       const aCell = { at, path: path ?? from, text: shownText(raw) }
-      const isLong = typeof raw === 'string' && raw.length >= LONGEST
       if (path === null) aside.push({ ...aCell, code: 'not_loaded' })
       else if (emptied.has(at) && !isKey) aside.push({ ...aCell, code: 'emptied' })
-      else if (isLong) aside.push({ ...aCell, code: 'cut' })
+      else if (cut.has(at)) aside.push({ ...aCell, code: 'cut' })
       else paths.add(path)
     })
     // A number is written short beside the one it stands on: with another one there it is that of another record.
@@ -259,7 +271,7 @@ export class OwnWork {
     return this.#touched.get(row)?.has(path) ?? true
   }
   isCut(row: number, path: string): boolean {
-    return this.#aside.get(row)?.some((one) => one.code === 'cut' && one.path === path) === true
+    return this.#facts.get(row)?.cut.has(this.#mapping.indexOf(path)) === true
   }
   asideOf(row: number): readonly AsideCell[] {
     return this.#aside.get(row) ?? []
@@ -362,8 +374,9 @@ export class OwnWork {
 
   sum(): OwnSum | null {
     if (this.#own === null) return null
-    let [rows, cells, emptied, known] = [0, 0, 0, 0]
-    for (const { isKnown, touched } of this.#facts.values()) {
+    let [rows, cells, emptied, known, cut] = [0, 0, 0, 0, 0]
+    for (const { isKnown, touched, cut: short } of this.#facts.values()) {
+      cut += short.size
       if (isKnown) known += 1
       if (!isKnown || touched.size === 0) continue
       rows += 1
@@ -373,7 +386,8 @@ export class OwnWork {
       emptied += all.filter(({ code }) => code === 'emptied').length
     const others = [...this.#numbered].filter((row) => this.#facts.get(row)?.isKnown === true)
     return {
-      ...{ day: this.#own.of.day, rows, cells, untouched: this.#untouched, emptied },
+      ...{ day: this.#own.of.day, rows, cells, untouched: this.#untouched },
+      ...{ emptied, cut },
       isScattered: others.length >= LEAST_MOVED && others.length * 2 > known,
       mixed: [...this.#mixed].map(([path, own]) => ({
         ...{ path, count: own.size, isRight: this.#right.has(path) },

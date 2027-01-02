@@ -15,15 +15,17 @@ const keyBytes = (key: string): Uint8Array =>
 
 /**
  * What a cell is beside its value. `closed`: this person may not see it; `cut`: Excel takes no text as long as this one.
- * Neither is ever written down in the open.
+ * Neither is ever written down in the open. Of a text that was cut only that is said, and not what was left of it: it is
+ * known again however short the person makes it.
  */
 export type CellState = 'value' | 'closed' | 'cut'
 
 /** Only what the reader gives back counts: a number has 15 digits, a day no hour that is midnight. */
 export function saidBy(value: CellValue, state: CellState = 'value'): string {
   if (state === 'closed') return 'c'
+  if (state === 'cut') return 'k'
   if (value === null) return 'e'
-  if (typeof value === 'string') return `${state === 'cut' ? 'k' : 's'}${value}`
+  if (typeof value === 'string') return `s${value}`
   if (typeof value === 'number') return `n${String(Number(value.toPrecision(15)))}`
   if (typeof value === 'boolean') return value ? 'b1' : 'b0'
   if ('date' in value) return `d${value.date}`

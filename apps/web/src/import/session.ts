@@ -1336,7 +1336,7 @@ export function createImportSession({
     sayMoved: (part: MovedPart, said: MovedSaid) =>
       actNext(['compared'], async () => {
         const { rows } = await held().sayMoved(part, said)
-        if (rows > 0) await compareRest(rows, true)
+        if (rows > 0) await compareRest(rows)
       }),
     sayMixed: (path: string, isRight: boolean) =>
       actNext(['compared'], async () => {
