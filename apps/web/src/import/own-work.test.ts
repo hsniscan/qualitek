@@ -551,7 +551,8 @@ it('takes a copied row for the record an earlier upload has opened, with all its
   const [one] = ask(work, () =>
     found('differs', {
       cells: [cell('north.report', 'N-9', 'N-0')],
-      fromFile: { stays: ['height'] },
+      fromFile: true,
+      clears: [{ path: 'height', now: { value: 1 }, changedSince: false, approval: null }],
     }),
   )
   expect(one?.own?.empty).toContain('height')
@@ -560,7 +561,7 @@ it('takes a copied row for the record an earlier upload has opened, with all its
   expect(settled).toMatchObject({ toSend: 1, own: { emptied: 1 } })
   // where nothing stands by now, nothing is said of the empty cell
   const other = await back(file)
-  ask(other, () => found('same', { fromFile: { stays: [] } }))
+  ask(other, () => found('same', { fromFile: true }))
   expect(other.settle()).toMatchObject({ toSend: 0, own: { emptied: 0 } })
 })
 
@@ -586,7 +587,7 @@ it('writes no row without a mark over a record an earlier upload of the file has
   })
   // the same values: one of them is enough, and the record is not asked about
   const alike = await back(await edited(3, (rows) => opened(rows, 1)))
-  expect(ask(alike, () => found('same', { fromFile: { stays: [] } }))).toHaveLength(1)
+  expect(ask(alike, () => found('same', { fromFile: true }))).toHaveLength(1)
   expect(alike.settle()).toMatchObject({
     ...{ toSend: 0, groups: { repeated: { count: 1 }, copied: { count: 0 } } },
   })

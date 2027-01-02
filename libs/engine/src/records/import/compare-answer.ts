@@ -46,6 +46,8 @@ export interface Pointed {
   readonly own?: OwnFound
   /** An upload of the same file has opened the record: of an own row that was copied. */
   readonly fromFile?: Pick<OwnFound, 'empty' | 'touched' | 'again'>
+  /** Of an own row that goes to a record of another mark: what was deleted in it. */
+  readonly clears?: readonly string[]
   /** Parts of the number in the file that the record does not get. */
   readonly kept?: CompareAnswer['kept']
 }

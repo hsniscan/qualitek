@@ -136,7 +136,16 @@ const compared = {
   /** Of a row of a file that was taken out of the table (decision 0035 §8a). */
   lost: z.optional(z.literal(true)),
   /** A copied row, and the record that an earlier upload of this file has opened for it. */
-  fromFile: z.optional(z.object({ stays: z.array(text) })),
+  fromFile: z.optional(z.literal(true)),
+  /** Values that were deleted in the file and are not deleted here (§6). */
+  notCleared: z.optional(
+    z.array(
+      z.object({
+        path: text,
+        why: z.enum(['number', 'required', 'party', 'loaded', 'hidden', 'no_right']),
+      }),
+    ),
+  ),
   takenOut: z.optional(
     z.array(z.object({ path: text, links: z.array(z.object({ id: text, key: text })) })),
   ),
@@ -187,6 +196,22 @@ export const compareAnswerSchema = z.discriminatedUnion('is', [
         /** Another value waits there, and goes for this one (decision 0034 §7). */
         waited: z.optional(z.object({ asked: side, by: askedBy })),
       }),
+    ),
+    /** Deleted in the file: only what the person chooses goes here as well (decision 0035 §6). */
+    clears: z.optional(
+      z.array(
+        z.object({
+          path: text,
+          now: side,
+          changedSince: z.boolean(),
+          sinceUnknown: z.optional(z.literal(true)),
+          isAgain: z.optional(z.literal(true)),
+          approval: z.nullable(z.enum(['fill', 'replace'])),
+          waited: z.optional(z.object({ asked: side, by: askedBy })),
+          /** A rule writes the field, and may fill it again. */
+          isOfRule: z.optional(z.literal(true)),
+        }),
+      ),
     ),
     locked: z.array(text),
     stands: z.optional(z.array(z.object({ path: text, now: side, next: side }))),

@@ -41,6 +41,8 @@ export interface ChangedRow extends Named {
   readonly loads?: boolean
   /** Whoever sends it knows that a value may wait for a yes (decision 0034 §7); else the record is refused for it. */
   readonly proposes?: boolean
+  /** Of `changes` the places the person deleted in a file (decision 0035 §6): a pending value there goes for it. */
+  readonly clears?: readonly string[]
   /** That a doubtful value is right, or no longer (decision 0034 §4c): only its own route gives it, with no changes. */
   readonly approves?: Approval
 }

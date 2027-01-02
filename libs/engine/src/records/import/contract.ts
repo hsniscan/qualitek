@@ -95,6 +95,8 @@ export type ImportRow =
       /** As it was compared. */
       readonly version: number
       readonly changes: JsonValue
+      /** Only of a file that was taken out of the table: places the person deleted the value of (clears.ts). */
+      readonly clears?: readonly string[]
     })
 
 /** POST /imports/:runId/chunks/:part, from 1, one after the other. */
@@ -261,7 +263,12 @@ export interface OwnRow {
    * (`again` of OpenedMarks): the program has another value than the file by now.
    */
   readonly again?: readonly string[] | undefined
-  /** Of a row whose number was touched: the columns it says nothing in. Asked for `stays` alone. */
+  /**
+   * Of `touched` the cells whose value the person deleted (§6). Never in `cells`: an empty cell says nothing. What may
+   * not be emptied is told in `notCleared`, and where nothing stands nothing is said.
+   */
+  readonly clears?: readonly string[] | undefined
+  /** Of a row whose number was touched: the columns it says nothing in. Asked for of a record the file has opened. */
   readonly empty?: readonly string[] | undefined
   /** What the person said to `moved`. What is not open to them (any more) is answered with `moved` again. */
   readonly answer?: MovedAnswer | undefined
@@ -331,6 +338,19 @@ export interface ChangedCell {
   /** Only when it `proposes`, and another value waits there: it is taken back for this one. */
   readonly waited?: Waited
 }
+/** A value that is deleted in the file and stands in the program (§6). */
+export interface ClearedCell extends Pick<
+  ChangedCell,
+  'path' | 'now' | 'changedSince' | 'sinceUnknown' | 'isAgain' | 'approval' | 'waited'
+> {
+  /** A rule writes the field, and may fill it again. */
+  readonly isOfRule?: true
+}
+/**
+ * `number`: a part of it; `party`: whose the record is; `loaded`: a result that was uploaded; `hidden`: a link stands
+ * there that the person is not told of; `no_right`: they may not write it.
+ */
+export type NotClearedWhy = 'number' | 'required' | 'party' | 'loaded' | 'hidden' | 'no_right'
 export interface Similar {
   readonly id: string
   readonly key: string
@@ -369,9 +389,11 @@ interface Compared {
   readonly lost?: true
   /**
    * Only of an own row that was copied and whose record an upload of this file has opened: all its cells are of that
-   * record. `stays`: those of `empty` that the file has filled and where something still stands. An upload empties nothing.
+   * record. Of `empty` those that the file has filled itself are told in `clears`.
    */
-  readonly fromFile?: { readonly stays: readonly string[] }
+  readonly fromFile?: true
+  /** Only when there is any: places whose value was deleted in the file, and why it is not deleted here. */
+  readonly notCleared?: readonly { readonly path: string; readonly why: NotClearedWhy }[]
   /**
    * Only of an own row, and only when there is any: links of a list that the person took out of a touched cell and that
    * still stand. An upload only adds, so they stay.
@@ -429,6 +451,8 @@ export type CompareAnswer = Compared &
         readonly formerKey: string | null
         readonly cells: readonly ChangedCell[]
         readonly locked: readonly string[]
+        /** Only when there is any. Nothing of it is chosen beforehand. */
+        readonly clears?: readonly ClearedCell[]
         /** The three below only when it `proposes`. Another value of the main company stands there, and stays. */
         readonly stands?: readonly {
           readonly path: string

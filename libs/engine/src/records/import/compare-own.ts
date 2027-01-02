@@ -38,6 +38,8 @@ export interface OwnFound {
   readonly touched: ReadonlySet<string>
   /** Of these the cells that nobody has touched; the file itself has changed their places since. */
   readonly again: ReadonlySet<string>
+  /** Of these the cells whose value was deleted in the file. */
+  readonly clears: readonly string[]
   /** Columns the row says nothing in. */
   readonly empty: readonly string[]
   /** A part of the number was written, or taken away. */
@@ -90,6 +92,7 @@ export async function readOwn(
     const isNumberTouched = parts.some((path) => !again.has(path))
     return {
       ...{ standing: there, seq: mark.seq, touched, again, empty: own.empty ?? [] },
+      clears: (own.clears ?? []).filter((path) => touched.has(path)),
       ...{ isNumberTouched, isNumberAgain: parts.length > 0 && !isNumberTouched },
       // where nothing stands nothing is taken away
       isNumberEmptied: parts.some((path) => isBlank(cells[path]) && stands(there, path)),

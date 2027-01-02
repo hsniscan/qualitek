@@ -21,7 +21,6 @@ import type { Answers } from '../model/settle.ts'
 import { isOpenList, textPlace, textsOf } from '../model/texts.ts'
 import { partsLeft } from '../read/text-left.ts'
 import type { RecordModel } from '../model/types.ts'
-import { isEmpty } from '../model/values.ts'
 import { NOTHING_OPEN, openProposals } from '../proposals/open.ts'
 import type { OpenProposals, PlaceOpen } from '../proposals/open.ts'
 import { onlyAsksOnNew } from '../proposals/split.ts'
@@ -31,7 +30,7 @@ import type { Standing } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import { common, refused, whose } from './compare-answer.ts'
 import type { Pointed } from './compare-answer.ts'
-import { compareCells, groupHas, saidBy, seesPath, storedAt } from './compare-cells.ts'
+import { compareCells, groupHas, saidBy, seesPath } from './compare-cells.ts'
 import { doubtsOfRow } from './compare-doubts.ts'
 import { changesAfter } from './compare-after.ts'
 import type { After, Became } from './compare-after.ts'
@@ -219,22 +218,9 @@ export function checkNew(
   return { code: 'validation_failed', fields, texts, kept, owner: null }
 }
 
-/** Whether anything stands at the place that the person is told of, a text that does not fit too. */
-function hasAt(model: RecordModel, { data, links }: Standing, path: string): boolean {
-  const found = ownField(model, path)
-  if (found === null) return false
-  const { field, index } = found
-  if (textsOf(data)[path] !== undefined) return true
-  if (field.type !== 'link') return !isEmpty(storedAt(model, data, path, found))
-  return (links ?? []).some(
-    (link) =>
-      link.isSeen && link.field === field.path && (index === null || link.position === index),
-  )
-}
-
 function answerThere(
   writer: RecordWriter,
-  { row, number, by, own, fromFile, kept: numbers }: Pointed,
+  { row, number, by, own, fromFile, clears: others = [], kept: numbers }: Pointed,
   now: { readonly model: RecordModel; readonly standing: Standing | undefined },
   { mayReplace }: CompareParts,
   {
@@ -268,9 +254,17 @@ function answerThere(
     left,
     open,
     askerOf,
+    cleared: {
+      clock,
+      // of a copy the file has opened: what it has filled itself and says nothing of any more
+      paths:
+        own?.clears ??
+        fromFile?.empty.filter((path) => file?.wrote(standing.id, 0n, path) === true) ??
+        others,
+    },
   }
   const found = compareCells(writer, row, beside)
-  const { cells, kept, texts, wrong, isShut, stands, waits } = found
+  const { cells, clears, notCleared, kept, texts, wrong, isShut, stands, waits } = found
   // a cell nobody has touched takes back nothing that waits, but for what the file itself has asked for
   const isOfFile = (path: string): boolean => {
     const runId = open?.get(path)?.runId ?? null
@@ -291,18 +285,13 @@ function answerThere(
       return [...after.pointedTo(standing, own.seq, path), ...after.linked(id, path)]
     return fromFile !== undefined ? (file?.linked(id, path) ?? []) : []
   }
-  const stays = (fromFile?.empty ?? []).filter(
-    (path) =>
-      file?.wrote(id, 0n, path) === true &&
-      standing.view.shows(ownField(model, path)?.field.path ?? path) &&
-      hasAt(model, standing, path),
-  )
   const told = {
     ...{ ...common(row), texts, kept: [...kept, ...(numbers ?? [])], id, version, key },
     doubts: doubtsOfRow(writer, model, row, clock, { standing, cells }),
     ...whose(model, standing.view.shows, (field) => standing.data[field]),
     ...takenOut(model, row, standing, thenAt),
-    ...(fromFile === undefined ? {} : { fromFile: { stays } }),
+    ...(notCleared.length === 0 ? {} : { notCleared }),
+    ...(fromFile === undefined ? {} : { fromFile: true as const }),
   }
   const inKey = new Set(model.key.map(({ field }) => field))
   const sinceOf = (
@@ -322,12 +311,17 @@ function answerThere(
     const isAgain = own?.again.has(path) === true || (own?.isNumberAgain && inKey.has(path))
     return isAgain === true ? { changedSince: true, isAgain: true } : { changedSince: false }
   }
-  const untold = [cells, locked, stands, waits, withdraws].every(({ length }) => length === 0)
+  const untold = [cells, clears, locked, stands, waits, withdraws].every(
+    ({ length }) => length === 0,
+  )
   if (untold && row.many.size === 0) return { ...told, is: 'same' }
   return {
     ...{ ...told, is: 'differs', locked },
     formerKey: by === 'former' ? (number?.key ?? null) : null,
     cells: cells.map((cell) => ({ ...cell, ...sinceOf(cell.path) })),
+    ...(clears.length === 0
+      ? {}
+      : { clears: clears.map((one) => ({ ...one, ...sinceOf(one.path) })) }),
     ...(open === null ? {} : { stands, waits, withdraws }),
   }
 }

@@ -418,9 +418,15 @@ export class OwnWork {
     return [...all.filter(({ code }) => code !== 'emptied'), ...emptied]
   }
   /** Which record a copied row is, before anything else is read of the answer. */
-  meet({ row, fromFile }: CompareAnswer): void {
+  meet(answer: CompareAnswer): void {
+    const { row, fromFile } = answer
+    const clears = answer.is === 'differs' ? (answer.clears ?? []) : []
     if (fromFile === undefined) this.#met.delete(row)
-    else this.#met.set(row, fromFile.stays)
+    else
+      this.#met.set(
+        row,
+        clears.map(({ path }) => path),
+      )
   }
   sentWith(row: number): object | undefined {
     const facts = this.#facts.get(row)

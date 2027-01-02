@@ -83,7 +83,14 @@ function textsOf(raw: unknown): Readonly<Record<string, string>> | undefined {
 
 const ROW_NAMES: Readonly<Record<string, readonly string[]>> = {
   create: ['op', 'id', 'type', 'row', 'texts', 'values'],
-  update: ['op', 'id', 'type', 'row', 'texts', 'version', 'changes'],
+  update: ['op', 'id', 'type', 'row', 'texts', 'version', 'changes', 'clears'],
+}
+
+/** Undefined: it is no list of places, each of them once. */
+function clearsOf(raw: unknown): readonly string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const paths = raw.filter((one): one is string => typeof one === 'string' && one !== '')
+  return paths.length === raw.length && new Set(paths).size === raw.length ? paths : undefined
 }
 
 /** Null: a name nobody knows is in it, or something is missing. */
@@ -97,8 +104,12 @@ function rowOf(raw: unknown): ImportRow | null {
   if (id === null || !isType(type) || !isCount(row, 1) || texts === undefined) return null
   const base = { id, type, row, texts }
   if (op === 'create') return isObject(values) ? { ...base, op, values: values as JsonValue } : null
-  return isCount(version, 1) && isObject(changes)
-    ? { ...base, op: 'update', version, changes: changes as JsonValue }
+  const clears = Object.hasOwn(raw, 'clears') ? clearsOf(raw['clears']) : []
+  return isCount(version, 1) && isObject(changes) && clears !== undefined
+    ? {
+        ...{ ...base, op: 'update', version, changes: changes as JsonValue },
+        ...(clears.length === 0 ? {} : { clears }),
+      }
     : null
 }
 

@@ -20,7 +20,8 @@ const isSame = (a: JsonValue | null, b: JsonValue | null): boolean =>
 /** What a request says of a place where something waits. An empty cell of a file says nothing. */
 function saidThere({ values, loads, open }: Said): readonly (GivenValue & { waits: PlaceOpen })[] {
   return values.flatMap((one) => {
-    const waits = loads && one.value === null ? undefined : open.get(one.place)
+    const isSilent = loads && one.value === null && one.isCleared !== true
+    const waits = isSilent ? undefined : open.get(one.place)
     return waits === undefined ? [] : [{ ...one, waits }]
   })
 }
