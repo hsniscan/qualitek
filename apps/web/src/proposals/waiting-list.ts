@@ -1,7 +1,16 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { Proposal, ProposalGroup, ProposalsAsked } from '../api/proposals-schema.ts'
 import type { ProposalsClient } from '../api/proposals-client.ts'
-import { ALL, contested, groupsWithin, usableFilter, type WaitingFilter } from './proposals.ts'
+import {
+  ALL,
+  contested,
+  groupsWithin,
+  NO_NAMES,
+  usableFilter,
+  withNames,
+  type Names,
+  type WaitingFilter,
+} from './proposals.ts'
 
 // Reads what waits for the yes of this person: first by company and upload, then the values of one after the other, a
 // page at a time (decision 0034 §7). It knows no React and no words.
@@ -18,8 +27,14 @@ export interface WaitingState {
   readonly rows: ReadonlyMap<string, readonly Proposal[]>
   /** Places more than one value waits for, by `spotOf`. */
   readonly spots: ReadonlyMap<string, readonly Proposal[]>
-  /** While it is, not all is known of the rows that are there already. */
+  /** Of the groups and of all rows. */
+  readonly names: Names
   readonly isReading: boolean
+  /**
+   * What else waits for the places of the rows is not known of all of them: it is being asked, or that has failed. Until
+   * then nobody can be told of it, so nothing is accepted.
+   */
+  readonly isUnsure: boolean
   readonly hasMore: boolean
   readonly failed: Unread | null
 }
@@ -49,7 +64,13 @@ export interface WaitingListOptions {
 
 const START: WaitingState = {
   ...{ filter: ALL, groups: null, rows: new Map(), spots: new Map() },
-  ...{ isReading: true, hasMore: false, failed: null },
+  ...{ names: NO_NAMES, isReading: true, isUnsure: false, hasMore: false, failed: null },
+}
+
+interface Turn {
+  readonly turn: number
+  /** Once: what is gone again after that is said. */
+  readonly mayRestart: boolean
 }
 
 export function createWaitingList(options: WaitingListOptions): WaitingList {
@@ -62,20 +83,32 @@ export function createWaitingList(options: WaitingListOptions): WaitingList {
   let whole: ReadonlySet<string> = new Set()
   /** All that was told of the records on the list, also by other groups. */
   let known: readonly Proposal[] = []
+  /** Rows of the list, of whose records nobody has been asked yet what else waits for them. */
+  let unasked: readonly Proposal[] = []
   const change = (next: Partial<WaitingState>): void => {
     state = { ...state, ...next }
     for (const listener of [...listeners]) listener()
   }
 
-  /** Null: it ends here, and why is said. */
-  async function told<T extends { readonly stamp: string }>(
-    own: number,
+  /** Null: it ends here, and why is said; or it goes on from the beginning. */
+  async function told<T extends Names & { readonly stamp: string }>(
+    own: Turn,
     send: () => Promise<ApiResult<T>>,
   ): Promise<T | null> {
-    const answer = await ask(send, () => own === turn)
-    if (answer === null || own !== turn) return null
-    if (answer.ok && answer.data.stamp === stamp) return answer.data
-    change({ isReading: false, failed: answer.ok ? 'outdated' : answer.error.code })
+    const answer = await ask(send, () => own.turn === turn)
+    if (answer === null || own.turn !== turn) return null
+    if (answer.ok && answer.data.stamp === stamp) {
+      const names = withNames(state.names, answer.data)
+      if (names !== state.names) change({ names })
+      return answer.data
+    }
+    const failed = answer.ok ? 'outdated' : answer.error.code
+    if (failed === 'not_found' && own.mayRestart) {
+      // The one it was to go on from was deleted meanwhile: what is behind it, only the beginning can tell.
+      await begin(state.filter, false)
+      return null
+    }
+    change({ isReading: false, failed })
     return null
   }
   const asked = (more: Partial<ProposalsAsked>): ProposalsAsked => ({
@@ -84,7 +117,7 @@ export function createWaitingList(options: WaitingListOptions): WaitingList {
   })
 
   /** Whatever else waits for these records: another company may ask for the same place. */
-  async function besides(own: number, page: readonly Proposal[]): Promise<boolean> {
+  async function besides(own: Turn, page: readonly Proposal[]): Promise<boolean> {
     const recordIds = [...new Set(page.map(({ recordId }) => recordId))]
     let after: string | undefined
     for (;;) {
@@ -97,7 +130,17 @@ export function createWaitingList(options: WaitingListOptions): WaitingList {
     }
   }
 
-  async function goOn(own: number): Promise<void> {
+  /** What is missing of the rows that are there; false: it could not be read. */
+  async function askRest(own: Turn): Promise<boolean> {
+    if (unasked.length === 0) return true
+    if (!(await besides(own, unasked))) return false
+    unasked = []
+    change({ spots: contested(known, state.names), isUnsure: false })
+    return true
+  }
+
+  async function goOn(own: Turn): Promise<void> {
+    if (!(await askRest(own))) return
     const { path } = state.filter
     const groups = groupsWithin(state.groups ?? [], state.filter)
     let values = 0
@@ -116,16 +159,29 @@ export function createWaitingList(options: WaitingListOptions): WaitingList {
       if (!page.hasMore) whole = new Set([...whole, like])
       values += page.proposals.length
       known = [...known, ...page.proposals]
+      // One company has one value for a place; only another one can ask for it as well.
+      if ((state.groups ?? []).length > 1) unasked = page.proposals
       change({
         rows: new Map([...state.rows, [like, [...had, ...page.proposals]]]),
-        spots: contested(known),
+        spots: contested(known, state.names),
+        isUnsure: unasked.length > 0,
       })
-      // One company has one value for a place; only another one can ask for it as well.
-      const isAlone = (state.groups ?? []).length < 2 || page.proposals.length === 0
-      if (!isAlone && !(await besides(own, page.proposals))) return
-      if (!isAlone) change({ spots: contested(known) })
+      if (!(await askRest(own))) return
     }
     change({ isReading: false, hasMore: groups.some(({ like }) => !whole.has(like)) })
+  }
+
+  async function begin(filter: WaitingFilter, mayRestart: boolean): Promise<void> {
+    turn += 1
+    const own = { turn, mayRestart }
+    whole = new Set()
+    known = []
+    unasked = []
+    change({ ...START, filter, groups: state.groups, names: state.names })
+    const found = await told(own, () => client.groups(projectId, type))
+    if (found === null) return
+    change({ groups: found.groups, filter: usableFilter(found.groups, filter) })
+    await goOn(own)
   }
 
   return {
@@ -136,21 +192,11 @@ export function createWaitingList(options: WaitingListOptions): WaitingList {
         listeners.delete(listener)
       }
     },
-    read: async (filter) => {
-      turn += 1
-      const own = turn
-      whole = new Set()
-      known = []
-      change({ ...START, filter, groups: state.groups })
-      const found = await told(own, () => client.groups(projectId, type))
-      if (found === null) return
-      change({ groups: found.groups, filter: usableFilter(found.groups, filter) })
-      await goOn(own)
-    },
+    read: (filter) => begin(filter, true),
     more: async () => {
       if (state.isReading) return
       change({ isReading: true, failed: null })
-      await goOn(turn)
+      await goOn({ turn, mayRestart: true })
     },
     stop: () => {
       turn += 1

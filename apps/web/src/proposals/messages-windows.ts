@@ -31,7 +31,8 @@ export const windowsTr = {
   left_person: 'Projeden ayrılmış bir kişi',
   moved: 'Firması değişti: artık {party}.',
   moved_unknown: 'Firması bu öneriden sonra değişti.',
-  other_field: 'Bu tabloda olmayan alan',
+  no_name: 'Adı bilinmeyen alan',
+  unnamed: 'Hangi alan ya da değer olduğu okunamadı. Onaylanamaz, reddedebilirsiniz.',
   empty: 'boş',
   from: 'Şimdiki değer:',
   to: 'Önerilen değer:',
@@ -118,6 +119,8 @@ export const windowsTr = {
   withdrawn: 'Öneri geri çekildi.',
   not_withdrawn: 'Geri çekilmedi: bu öneri artık beklemiyor.',
   withdraw_failed: 'Geri çekilemedi.',
+  withdraw_unsure:
+    'Sunucudan cevap gelmedi: öneri geri çekilmiş olabilir. Listede hâlâ bekliyorsa yeniden deneyin.',
 } as const
 export type WindowKey = keyof typeof windowsTr
 
@@ -149,7 +152,9 @@ export const windowsEn: Record<WindowKey, string> = {
   left_person: 'Someone who has left the project',
   moved: 'Its company has changed: {party} now.',
   moved_unknown: 'Its company has changed since this was proposed.',
-  other_field: 'A field this table does not have',
+  no_name: 'A field without a name',
+  unnamed:
+    'Which field or value this is could not be read. It cannot be approved; you can reject it.',
   empty: 'empty',
   from: 'Current value:',
   to: 'Proposed value:',
@@ -239,6 +244,8 @@ export const windowsEn: Record<WindowKey, string> = {
   withdrawn: 'The proposal was withdrawn.',
   not_withdrawn: 'Not withdrawn: this proposal is not waiting any more.',
   withdraw_failed: 'It could not be withdrawn.',
+  withdraw_unsure:
+    'The server did not answer: the proposal may have been withdrawn. If it still waits in the list, try again.',
 }
 
 const MESSAGES = { tr: windowsTr, en: windowsEn } as const

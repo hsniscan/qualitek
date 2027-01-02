@@ -90,7 +90,7 @@ export function DecideDialog(props: ProposalWindowProps): ReactElement {
     () => store?.seen() ?? SAVED,
   )
 
-  const { spots } = state
+  const { spots, names } = state
   const onChoose = useCallback(
     (one: Proposal, isChosen: boolean) => {
       setChosen((last) => withChoice(last, one, isChosen, spots))
@@ -113,8 +113,10 @@ export function DecideDialog(props: ProposalWindowProps): ReactElement {
   )
   const listed = useMemo(() => [...state.rows.values()].flat(), [state.rows])
   const picked = listed.filter(({ id }) => chosen.has(id))
-  const accepted = picked.filter(isAcceptable)
-  const boxed = chosenByBox(listed, spots)
+  const accepted = picked.filter((one) => isAcceptable(one, names))
+  const boxed = chosenByBox(listed, spots, names)
+  /** Of what is still being read, or could not be, not all is known: another company may ask for the same place. */
+  const isSure = !state.isReading && !state.isUnsure
 
   const isRunning = run?.phase === 'deciding' || run?.phase === 'undoing'
   const step = run?.phase ?? (isAsked ? 'asking' : 'choosing')
@@ -219,13 +221,12 @@ export function DecideDialog(props: ProposalWindowProps): ReactElement {
     if (isAsked) return <NoteBox {...{ say, note, setNote }} />
     return (
       <>
-        <Filters {...{ state, context, view }} onFilter={filterBy} />
+        <Filters {...{ state, context }} onFilter={filterBy} />
         {boxed.length === 0 ? null : (
           <label className="proposals-all">
             <input
               type="checkbox"
-              // Of what is still being read not all is known: another company may ask for the same place.
-              disabled={state.isReading}
+              disabled={!isSure}
               checked={boxed.every(({ id }) => chosen.has(id))}
               onChange={({ currentTarget }) => {
                 onChooseAll(boxed, currentTarget.checked)
@@ -238,7 +239,7 @@ export function DecideDialog(props: ProposalWindowProps): ReactElement {
           {groups.map((group) => (
             <WaitingGroup
               key={group.like}
-              {...{ group, context, view, spots, chosen, onChoose, onChooseAll }}
+              {...{ group, context, names, spots, isSure, chosen, onChoose, onChooseAll }}
               timeZone={props.timeZone}
               rows={state.rows.get(group.like) ?? []}
               hasCount={state.filter.path === null}
@@ -271,7 +272,10 @@ export function DecideDialog(props: ProposalWindowProps): ReactElement {
         return (
           <Press
             label={say('stop')}
+            // It stands where the yes was: a second press of that is not taken.
+            isOff={isHeld}
             onPress={() => {
+              if (!take()) return
               // The button goes with it.
               titleRef.current?.focus()
               running.run.stop()
@@ -349,7 +353,7 @@ export function DecideDialog(props: ProposalWindowProps): ReactElement {
                   : say('accept', { n: n(accepted.length) })
               }
               // It would be another version of records that something typed is still on its way to.
-              isOff={isHeld || state.isReading || accepted.length === 0 || !isQuiet}
+              isOff={isHeld || !isSure || accepted.length === 0 || !isQuiet}
               onPress={() => {
                 begin('accept', accepted)
               }}
@@ -413,11 +417,10 @@ function NoteBox({
 
 /** Only where there is more than one to choose from. */
 function Filters({
-  state: { groups, filter },
+  state: { groups, filter, names },
   context,
-  view,
   onFilter,
-}: Pick<ProposalWindowProps, 'context' | 'view'> & {
+}: Pick<ProposalWindowProps, 'context'> & {
   readonly state: WaitingState
   readonly onFilter: (filter: WaitingFilter) => void
 }): ReactElement | null {
@@ -431,7 +434,7 @@ function Filters({
     ...new Map(
       groupsWithin(all, { ...filter, path: null })
         .flatMap((one) => one.paths)
-        .map((path) => [path, fieldText(view, path, context)]),
+        .map((path) => [path, fieldText(names, path, context)]),
     ),
   ]
   const byName = (some: readonly (readonly [string, string])[]): typeof some =>

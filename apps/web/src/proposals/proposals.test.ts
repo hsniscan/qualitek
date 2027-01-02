@@ -4,12 +4,13 @@ import {
   chosenByBox,
   contested,
   groupsWithin,
+  NO_NAMES,
   NOBODY,
   partsOf,
   usableFilter,
   withChoice,
 } from './proposals.ts'
-import { groupOf, NORTH, SOUTH, waits } from './test-proposals.ts'
+import { groupOf, NAMES, NORTH, SOUTH, waits } from './test-proposals.ts'
 
 // What of the values that wait can be chosen, and how they are sent (decision 0034 §7).
 
@@ -18,9 +19,9 @@ const ids = (rows: readonly { readonly id: string }[]): readonly string[] =>
 
 it('of two values for one place no box chooses either, and the person has one of them at most', () => {
   const [a, b, c] = [waits('a', 'r1'), waits('b', 'r1', { party: SOUTH }), waits('c', 'r2')]
-  const spots = contested([a, b, c, a])
+  const spots = contested([a, b, c, a], NAMES)
   expect([...spots.values()].map(ids)).toEqual([['a', 'b']])
-  expect(ids(chosenByBox([a, b, c], spots))).toEqual(['c'])
+  expect(ids(chosenByBox([a, b, c], spots, NAMES))).toEqual(['c'])
   const first = withChoice(new Set(['c']), a, true, spots)
   expect([...first]).toEqual(['c', 'a'])
   expect([...withChoice(first, b, true, spots)]).toEqual(['c', 'b'])
@@ -34,13 +35,25 @@ it('what cannot be accepted stands in nobody’s way, and no box chooses it', ()
     waits('c', 'r3', { canDecide: false }),
   ]
   const good = waits('d', 'r1', { party: SOUTH })
-  const spots = contested([changed, lost, closed, good])
+  const spots = contested([changed, lost, closed, good], NAMES)
   expect(spots.size).toBe(0)
-  expect(ids(chosenByBox([changed, lost, closed, good], spots))).toEqual(['d'])
+  expect(ids(chosenByBox([changed, lost, closed, good], spots, NAMES))).toEqual(['d'])
+})
+
+it('nobody says yes to what has no name: neither the field nor the option', () => {
+  const rows = [
+    waits('a', 'r1', { path: 'mystery' }),
+    waits('b', 'r2', { path: 'rt.result', value: 'gone' }),
+    waits('c', 'r3', { path: 'rt.result', value: 'acc' }),
+    // that the place be emptied
+    waits('d', 'r4', { path: 'rt.result', value: null }),
+  ]
+  expect(ids(chosenByBox(rows, new Map(), NAMES))).toEqual(['c', 'd'])
+  expect(ids(chosenByBox(rows, new Map(), NO_NAMES))).toEqual([])
 })
 
 it('is only warned of what else was changed: that can be accepted', () => {
-  expect(chosenByBox([waits('a', 'r1', { isOvertaken: true })], new Map())).toHaveLength(1)
+  expect(chosenByBox([waits('a', 'r1', { isOvertaken: true })], new Map(), NAMES)).toHaveLength(1)
 })
 
 it('sends the values of one record together, and no more than the server takes', () => {

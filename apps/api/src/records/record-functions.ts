@@ -37,7 +37,7 @@ import {
   type OptionsRequest,
   type RecordCount,
   type ProposalCounts,
-  type ProposalGroup,
+  type ProposalGroups,
   type ProposalPage,
   type ProposalsAsked,
   type RecordGrant,
@@ -77,7 +77,7 @@ export interface RecordFunctions {
     grant: RecordGrant<'read'>,
     asked: ProposalsAsked,
   ) => Promise<ProposalPage | null>
-  readonly proposalGroups: (grant: RecordGrant<'read'>) => Promise<readonly ProposalGroup[]>
+  readonly proposalGroups: (grant: RecordGrant<'read'>) => Promise<ProposalGroups>
   readonly countProposals: (grant: RecordGrant<'read'>) => Promise<ProposalCounts>
   readonly checkBind: (asked: BindAsked) => Promise<BindChecked | OptionsRefused>
   /** What a filter by a field can be set to, or the names of what it is set to. */
