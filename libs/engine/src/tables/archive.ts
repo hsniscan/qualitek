@@ -26,7 +26,7 @@ import {
 } from './column-lists.ts'
 import type { ColumnList, Entry } from './column-lists.ts'
 import { roleSeesField } from './field-seen.ts'
-import { finish } from './finish.ts'
+import { finish, isOutdated } from './finish.ts'
 import type { TablePatch } from './finish.ts'
 import { neighboursOf, wholeList } from './list-order.ts'
 import type { FieldOf } from './names.ts'
@@ -255,68 +255,101 @@ export interface ArchiveManyPlan {
     readonly patch: DefinitionPatch
     readonly definition: JsonObject
   }[]
-  /** What the project needs; no place: it is no column of the table by itself, or nobody could do anything about it. */
+  /** What the project needs; no place: not added in the project, or nobody could do anything about it. */
   readonly kept: readonly { readonly field: string; readonly places: readonly RemovalPlace[] }[]
 }
 
 /**
  * Several at once (decision 0036 §6), each looked at by itself: one that is kept does not keep the others. Validated
- * together, and by halves only when something is wrong: each validation takes a quarter of a second.
+ * together, and by halves only when something is wrong: each validation takes a quarter of a second. One that was not
+ * added in the project is kept without being looked at. `pause`: as in planAddColumns.
  */
-export function planArchiveColumns(
+export async function planArchiveColumns(
   definition: JsonObject,
   { view, fields }: { readonly view: string; readonly fields: readonly string[] },
-  compiled: CompiledAccess = compileAccess(definition),
-): ({ readonly ok: true } & ArchiveManyPlan) | Refused {
+  {
+    compiled = compileAccess(definition),
+    pause = () => Promise.resolve(),
+  }: { readonly compiled?: CompiledAccess; readonly pause?: () => Promise<void> } = {},
+): Promise<({ readonly ok: true } & ArchiveManyPlan) | Refused> {
   const table = inlineTable(compiled, view)
   if (table === null) return refused({ code: 'not_found' })
   const { recordType: type } = table
   // one for all: what leads to a field does not depend on the others, and to work it out takes long
   const model = accessModel(definition)
-  const versions = (those: readonly string[]): readonly JsonObject[] => {
+  const versions = async (those: readonly string[]): Promise<readonly JsonObject[]> => {
+    const made: JsonObject[] = []
     let last = definition
-    return those.map((field) => {
-      const at = { type, field }
-      last = withArchive(last, at, takenOut(last, hitsOf(last, at, model)))
-      return last
-    })
+    for (const field of those) {
+      last = withArchive(
+        last,
+        { type, field },
+        takenOut(last, hitsOf(last, { type, field }, model)),
+      )
+      made.push(last)
+      await pause()
+    }
+    return made
   }
-  const isFree = (field: string): boolean => {
-    const found = ownColumn(definition, { view, field }, compiled)
-    if (!found.ok) return false
+  const isFree = ({ at }: { readonly at: FieldOf }): boolean => {
     const uses = [
-      ...keptByItself(definition, found.at),
-      ...takenOut(definition, hitsOf(definition, found.at, model)).kept,
-      ...usedUnseen(definition, found.at, model),
-      ...workedOutFrom(definition, found.at, model),
+      ...keptByItself(definition, at),
+      ...takenOut(definition, hitsOf(definition, at, model)).kept,
+      ...usedUnseen(definition, at, model),
+      ...workedOutFrom(definition, at, model),
     ]
     return uses.length === 0
   }
-  const passes = (those: readonly string[]): boolean => {
-    const last = versions(those).at(-1)
+  const passes = async (those: readonly string[]): Promise<boolean> => {
+    const last = (await versions(those)).at(-1)
     if (last === undefined) return true
-    return finish(definition, last).ok && newRecordProblems(definition, last).length === 0
+    const { ok } = finish(definition, last)
+    await pause()
+    return ok && newRecordProblems(definition, last).length === 0
   }
-  const removable = (those: readonly string[]): readonly string[] => {
-    if (passes(those)) return those
+  const removable = async (those: readonly string[]): Promise<readonly string[]> => {
+    if (await passes(those)) return those
     if (those.length < 2) return []
     const half = Math.ceil(those.length / 2)
-    const [one, other] = [removable(those.slice(0, half)), removable(those.slice(half))]
+    const one = await removable(those.slice(0, half))
+    const other = await removable(those.slice(half))
     // each by itself can go, and not with the others: those that were asked for first do
-    return passes([...one, ...other]) ? [...one, ...other] : one
+    return (await passes([...one, ...other])) ? [...one, ...other] : one
   }
-  const gone = removable([...new Set(fields)].filter(isFree))
-  const made = versions(gone)
-  const kept = [...new Set(fields)].flatMap((field) => {
-    if (gone.includes(field)) return []
+  const asked = [...new Set(fields)]
+  const added = asked.flatMap((field) => {
+    const found = ownColumn(definition, { view, field }, compiled)
+    return found.ok && get(found.def, 'custom') === true ? [found] : []
+  })
+  if (added.length > 0) {
+    // asked once and remembered: a validation that fails would ask it in the same breath
+    isOutdated(definition)
+    await pause()
+  }
+  const free: string[] = []
+  for (const found of added) {
+    if (isFree(found)) free.push(found.at.field)
+    await pause()
+  }
+  const gone = await removable(free)
+  const kept: ArchiveManyPlan['kept'][number][] = []
+  for (const field of asked) {
+    if (gone.includes(field)) continue
+    if (!added.some(({ at }) => at.field === field)) {
+      kept.push({ field, places: [] })
+      continue
+    }
     const alone = planArchiveColumn(definition, { view, field }, compiled)
     const isKept = !alone.ok && alone.code === 'column_not_removable'
-    return [{ field, places: isKept ? alone.places : [] }]
-  })
-  const steps = made.map((next, i) => ({
-    field: gone[i] ?? '',
-    patch: definitionPatch(made[i - 1] ?? definition, next, { order: 'any' }),
-    definition: next,
-  }))
+    kept.push({ field, places: isKept ? alone.places : [] })
+    await pause()
+  }
+  const made = await versions(gone)
+  const steps: ArchiveManyPlan['steps'][number][] = []
+  for (const [i, next] of made.entries()) {
+    const patch = definitionPatch(made[i - 1] ?? definition, next, { order: 'any' })
+    steps.push({ field: gone[i] ?? '', patch, definition: next })
+    await pause()
+  }
   return { ok: true, recordType: type, steps, kept }
 }

@@ -149,7 +149,11 @@ export const archiveManyHandler =
     const prepare = async (): Promise<ManyPrepared | ProjectErrorReply | Refusal> => {
       if (scope.definitionVersionId !== baseVersionId) return failureReply('definition_changed')
       const definition = await readDocument(tx, projectId, baseVersionId)
-      const plan = planArchiveColumns(definition, { view, fields: empty }, access.compiled)
+      const plan = await planArchiveColumns(
+        definition,
+        { view, fields: empty },
+        { compiled: access.compiled, pause },
+      )
       if (!plan.ok) return plan
       const kept = fields.flatMap((field): NonNullable<Batch['kept']> => {
         if (!empty.includes(field)) return [{ field, why: 'filled', places: [] }]
@@ -187,4 +191,4 @@ export const archiveManyHandler =
       },
     })
   }
-type Refusal = Extract<ReturnType<typeof planArchiveColumns>, { readonly ok: false }>
+type Refusal = Extract<Awaited<ReturnType<typeof planArchiveColumns>>, { readonly ok: false }>

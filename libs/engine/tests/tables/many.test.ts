@@ -4,6 +4,7 @@ import type { JsonObject } from '@qualitek/definition'
 import { expect, it } from 'vitest'
 import {
   MAX_COLUMNS,
+  OUTSIDE_GROUPS,
   parseNewColumns,
   planAddColumns,
   planArchiveColumns,
@@ -81,12 +82,39 @@ it('the body is a list of one to thirty columns, which name no place', () => {
   })
 })
 
-it('each that goes is a version of its own, and what the project needs stays', () => {
+it('each that goes is a version of its own, and what the project needs stays', async () => {
   const both = added(added(JOINTS, {}).definition, {
     ...{ label: 'Other', field: OTHER_FIELD },
   }).definition
-  const made = planArchiveColumns(both, { view: 'joints', fields: [FIELD, 'no_such', OTHER_FIELD] })
+  const made = await planArchiveColumns(both, {
+    ...{ view: 'joints', fields: [FIELD, 'no_such', OTHER_FIELD] },
+  })
   if (!made.ok) throw new Error(made.code)
   expect(made.steps.map(({ field }) => field)).toEqual([FIELD, OTHER_FIELD])
   expect(made.kept).toEqual([{ field: 'no_such', places: [] }])
+})
+
+it('one of the ready tables stays without being looked at, and others are answered between the parts', async () => {
+  const both = added(added(JOINTS, {}).definition, {
+    ...{ label: 'Other', field: OTHER_FIELD },
+  }).definition
+  const pausesOf = async (...fields: string[]): Promise<number> => {
+    let pauses = 0
+    const pause = (): Promise<void> => {
+      pauses += 1
+      return Promise.resolve()
+    }
+    const made = await planArchiveColumns(both, { view: 'joints', fields }, { pause })
+    if (!made.ok) throw new Error(made.code)
+    expect(made.kept).toEqual(fields.includes('zone') ? [{ field: 'zone', places: [] }] : [])
+    return pauses
+  }
+  expect(await pausesOf('zone')).toBe(0)
+  const one = await pausesOf(FIELD)
+  expect(one).toBeGreaterThan(3)
+  expect(await pausesOf(FIELD, OTHER_FIELD, 'zone')).toBeGreaterThan(one + 2)
+})
+
+it('the groups outside are the kinds of company of the schema without the house, in its order', () => {
+  expect(OUTSIDE_GROUPS).toEqual(['subcontractor', 'client', 'third_party'])
 })

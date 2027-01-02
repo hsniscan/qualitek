@@ -12,6 +12,7 @@ import { captureLogger } from '../../test-support/fakes.ts'
 import { call } from '../../test-support/fakes.ts'
 import { newMember, newParty, query, type Place } from '../../test-support/people-db.ts'
 import { asOwner } from '../../test-support/projects.ts'
+import { whileWaiting } from '../../test-support/waiting.ts'
 import {
   ask,
   crewOf,
@@ -206,28 +207,30 @@ describe('several columns in one transaction', () => {
     const columns = Array.from({ length: 30 }, (_, i) => text(`New ${String(i)}`))
     const baseVersionId = await page.base()
     // what others wait for meanwhile
-    let [longest, last, isOn] = [0, performance.now(), true]
-    const beat = (): void => {
-      const now = performance.now()
-      longest = Math.max(longest, now - last)
-      last = now
-      if (isOn) setTimeout(beat, 5)
+    const timed = async (what: string, request: () => Promise<Answer>): Promise<[Done, number]> => {
+      let [longest, last, isOn] = [0, performance.now(), true]
+      const beat = (): void => {
+        const now = performance.now()
+        longest = Math.max(longest, now - last)
+        last = now
+        if (isOn) setTimeout(beat, 5)
+      }
+      beat()
+      const start = performance.now()
+      const answer = done(await request())
+      const took = performance.now() - start
+      isOn = false
+      const [all, wait] = [took, longest].map((ms) => String(Math.round(ms)))
+      process.stdout.write(`${what}: ${all ?? ''} ms, others wait ${wait ?? ''} ms\n`)
+      return [answer, took]
     }
-    beat()
-    const start = performance.now()
-    const added = done(await page.add(columns, { baseVersionId }))
-    const took = performance.now() - start
-    isOn = false
-    process.stdout.write(
-      `30 columns: ${String(Math.round(took))} ms, others wait ${String(Math.round(longest))} ms\n`,
-    )
+    const [added, took] = await timed('30 columns', () => page.add(columns, { baseVersionId }))
     expect(added.columns).toHaveLength(30)
     // the whole limit is for this machine with nothing else on it; a test only says that it is not ten times that
     expect(took).toBeLessThan(20_000)
 
-    const gone = performance.now()
-    const removed = done(await page.remove(added.columns.map(({ field }) => field)))
-    process.stdout.write(`taken away: ${String(Math.round(performance.now() - gone))} ms\n`)
+    const fields = added.columns.map(({ field }) => field)
+    const [removed] = await timed('taken away', () => page.remove(fields))
     expect(removed).toMatchObject({ kept: [] })
     expect(removed.columns).toHaveLength(30)
 
@@ -329,6 +332,39 @@ describe('who sees them', () => {
       }
     }
   }, 90_000)
+
+  it('what somebody can open is asked again under the lock, with the roles of that moment', async () => {
+    const place = await readyPlace(app)
+    const { manager } = await crewOf(app, db(), place)
+    const page = pageOf(place, manager)
+    const baseVersionId = await page.base()
+    const before = await documentsOf(db(), place.projectId)
+    const roles = 'update project_member set role_keys = $3 where project_id = $1 and user_id = $2'
+    const during = async (open: readonly string[]): Promise<Answer> => {
+      const [answer] = await whileWaiting(
+        db(),
+        place.projectId,
+        () => [page.add([text('Opened')], { baseVersionId, open })],
+        // still a manager, but nobody opens a column to a role of his own
+        (client) =>
+          client.query(roles, [
+            place.projectId,
+            manager.user.id,
+            ['project_manager', 'subcon_quality'],
+          ]),
+      )
+      if (answer === undefined) throw new Error('no answer')
+      return answer
+    }
+    const refused = await during(['subcontractor'])
+    expect(errorIn(refused)).toMatchObject({
+      code: 'validation_failed',
+      details: { fields: [{ field: 'open', rule: 'enum' }] },
+    })
+    expect(await documentsOf(db(), place.projectId)).toEqual(before)
+    // it was the opening: with nothing opened it goes through
+    expect((await during([]))[0]).toBe(201)
+  }, 60_000)
 
   it('one that comes back is closed to every role outside, whatever it was open to and whatever is ticked', async () => {
     const place = await readyPlace(app)
@@ -545,6 +581,31 @@ describe('with an upload', () => {
     const removed = done(await page.remove(['weld_no', one?.field ?? '']))
     expect(removed.columns.map(({ field }) => field)).toEqual([one?.field])
     expect(removed.kept).toMatchObject([{ field: 'weld_no', why: 'used' }])
+  }, 60_000)
+
+  it('one that is filled while the request waits for the lock stays, the other goes', async () => {
+    const place = await readyPlace(app)
+    const { builder } = await crewOf(app, db(), place)
+    const page = pageOf(place)
+    const added = done(await page.add([text('Filled'), text('Free')])).columns
+    const [filled = '', free = ''] = added.map(({ field }) => field)
+    const weld = await newWeld(writer(app, place, builder), (await ownParty(place)) ?? '')
+    const baseVersionId = await page.base()
+    const [answer] = await whileWaiting(
+      db(),
+      place.projectId,
+      () => [page.remove([filled, free], { baseVersionId })],
+      (client) =>
+        client.query(
+          'update record set data = data || jsonb_build_object($2::text, $3::text) where id = $1',
+          [weld, filled, 'x'],
+        ),
+    )
+    if (answer === undefined) throw new Error('no answer')
+    expect(done(answer)).toMatchObject({
+      columns: [{ field: free }],
+      kept: [{ field: filled, why: 'filled' }],
+    })
   }, 60_000)
 
   it('another person is told that somebody uploads; of an upload left for a day nobody is', async () => {

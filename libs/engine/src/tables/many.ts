@@ -4,7 +4,7 @@
  * seconds. One that was taken away under the same name and of the same kind comes back instead, closed to every role
  * outside the house. Pure, like planAddColumn.
  */
-import { definitionPatch, setIn } from '@qualitek/definition'
+import { definitionPatch, PARTY_KINDS, setIn } from '@qualitek/definition'
 import type { ArchivedField, DefinitionPatch, JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, entries, get, str } from '@qualitek/definition/json'
 import { labelOf } from '../access/column-names.ts'
@@ -25,7 +25,7 @@ import { looks, takenBeside } from './names.ts'
 import type { FieldOf, TakenIn } from './names.ts'
 import { mayOpen, withRoles } from './open.ts'
 import type { Opened, Opening } from './open.ts'
-import { isOutsideRole } from './outside-role.ts'
+import { isOutsideKind, isOutsideRole } from './outside-role.ts'
 import { inlineTable, placesOf } from './places.ts'
 import { checkIds, listProblem, MAX_COLUMNS, withColumn } from './plan.ts'
 import type { NewIds } from './plan.ts'
@@ -237,7 +237,7 @@ function versionsOf(
  * The companies outside the house by what they are to the project: a role for any of them belongs to no group, for it may
  * be given to somebody of each, and stays closed.
  */
-export const OUTSIDE_GROUPS = ['subcontractor', 'client', 'third_party'] as const
+export const OUTSIDE_GROUPS = PARTY_KINDS.filter(isOutsideKind)
 export type OutsideGroup = (typeof OUTSIDE_GROUPS)[number]
 export interface OpenableGroup {
   readonly group: OutsideGroup
