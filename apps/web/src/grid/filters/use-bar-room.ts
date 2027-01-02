@@ -2,14 +2,14 @@ import { useLayoutEffect, useState, type RefObject } from 'react'
 
 // Two buttons at the end of the bar have an icon that can stand for their word, in the order they give it up. Which of
 // the two is seen says the filter bar (`has-short-ends`, `has-shortest-ends`, grid-filters.css): it is the one that knows
-// whether there is room. No filter goes for the button that always keeps its word, either.
+// whether there is room. No filter goes for the buttons that always keep their word, either.
 const GIVE_WORD = ['.gives-word', '.gives-word-next'] as const
 const KEEPS_WORD = '.keeps-word'
 
 export interface BarRoom {
   /** The width of the whole bar over the table; 0: not laid out yet. */
   readonly bar: number
-  /** What the filters are chosen for: as if the first button with an icon and the one that keeps its word were not there. */
+  /** What the filters are chosen for: as if the first button with an icon and those that keep their word were not there. */
   readonly chosenFor: number
   /** What the buttons at its end leave of it: with all their words, with the first icon, with both. */
   readonly beside: readonly number[]
@@ -59,13 +59,15 @@ function roomOf(bar: Element, ends: Element | null | undefined): BarRoom {
   const [first, next] = GIVE_WORD.map((name) => wordOf(ends.querySelector(name)))
   const [saved, after] = [first?.saved ?? 0, next?.saved ?? 0]
   const width = widthOf(ends) + (first?.missing ?? 0) + (next?.missing ?? 0)
-  const kept = widthOf(ends.querySelector(KEEPS_WORD))
+  const kept = [...ends.querySelectorAll(KEEPS_WORD)]
+    .map(widthOf)
+    .reduce((sum, width) => sum + (width === 0 ? 0 : width + GAP), 0)
   // A tenth is what a sum of widths may be out by; 0 would say that nothing is laid out.
   const beside = (taken: number): number =>
     Math.max(clientWidth === 0 ? 0 : 1, clientWidth - Math.ceil(taken - 0.1) - GAP)
   return {
     bar: clientWidth,
-    chosenFor: beside(width - (first?.own ?? 0) - (kept === 0 ? 0 : kept + GAP)),
+    chosenFor: beside(width - (first?.own ?? 0) - kept),
     beside: [beside(width), beside(width - saved), beside(width - saved - after)],
   }
 }

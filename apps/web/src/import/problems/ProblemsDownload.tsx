@@ -1,22 +1,11 @@
 import { useState, type ReactElement } from 'react'
 import type { FirstProps, ListProps } from '../ComparedStep.tsx'
+import { saveFile } from '../../ui/save-file.ts'
 import { letterOf } from '../read/cells.ts'
 import { leftText, refusedText } from '../words.ts'
 import { WAITING, type ProblemReasons, type ReasonTexts } from './problem-file.ts'
 
 // "Yazılmayanları Excel olarak indir" (decision 0034, 8-6). The file is made in the browser and goes to no server.
-
-function save(file: Blob, name: string): void {
-  const url = URL.createObjectURL(file)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  // The browser may not have begun to read it yet.
-  setTimeout(() => {
-    URL.revokeObjectURL(url)
-  }, 60_000)
-}
 
 const problemsIn = ({ compared, state }: Pick<ListProps, 'compared' | 'state'>): number =>
   compared.left +
@@ -56,7 +45,7 @@ export function ProblemsDownload(
       const ofSecond =
         secondList === null ? undefined : wordsOf(secondList, await session.second.problemReasons())
       const name = (state.fileName ?? '').replace(/\.xlsx$/iu, '')
-      save(await session.problemFile(texts, ofSecond), t('import_problems_file', { name }))
+      saveFile(await session.problemFile(texts, ofSecond), t('import_problems_file', { name }))
       setPhase('ready')
     } catch {
       setPhase('failed')

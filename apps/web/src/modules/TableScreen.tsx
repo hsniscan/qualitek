@@ -67,6 +67,7 @@ export interface TableScreenProps {
   readonly onOtherPerson: TableOwner['onOtherPerson']
   /** Of the project: which day it is there. */
   readonly timeZone: string
+  readonly projectCode?: string | null
   /** The session is not that of the person whose page this is: shows them the page to sign in. */
   readonly onSignInAgain: () => void
 }
@@ -295,6 +296,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       {rowActs.note}
       {bin.note}
       {windows.importing.note}
+      {windows.exporting.note}
       {proposals.hasFailed ? (
         <p role="alert" className="table-note">
           {t('proposals_failed')}
@@ -318,6 +320,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
           <>
             {bin.button}
             {windows.importing.button}
+            {windows.exporting.button(query)}
             <OwnButton
               {...{ t, locale }}
               counts={waits}

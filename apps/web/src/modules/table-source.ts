@@ -1,5 +1,5 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
-import type { ListedRecord, OptionsAsked, RecordsClient } from '../api/records-client.ts'
+import type { ListedRecord, OptionsAsked, PageAsked, RecordsClient } from '../api/records-client.ts'
 import type { Proposal, ProposalCounts } from '../api/proposals-schema.ts'
 import type { TableView } from '../api/views-client.ts'
 import { filterOf, type SortChoice, type TableQuery } from '../grid/filters/query.ts'
@@ -110,6 +110,23 @@ const rowOf = (record: ListedRecord): GridRow => {
 const bothOf = (one: object | undefined, other: object | undefined): object | undefined =>
   one === undefined || other === undefined ? (one ?? other) : { all: [one, other] }
 
+/** Which records a table shows, and in which order, as the server is asked. */
+export function questionOf(
+  view: Pick<TableView, 'id' | 'sort'>,
+  query: TableQuery,
+  fields: Parameters<typeof filterOf>[0],
+): Pick<PageAsked, 'saved' | 'search' | 'filter'> & Required<Pick<PageAsked, 'view' | 'sort'>> {
+  const marked = markFilter(query.saved)
+  const filter = bothOf(filterOf(fields, query), marked)
+  return {
+    view: view.id,
+    ...(query.saved === null || marked !== undefined ? {} : { saved: query.saved }),
+    ...(query.search === '' ? {} : { search: query.search }),
+    ...(filter === undefined ? {} : { filter }),
+    sort: orderOf(view.sort, query.sort).map(({ path, desc = false }) => ({ field: path, desc })),
+  }
+}
+
 const untilLater = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 /** For what must not reach the screen any more, not even as a failure: the table is being taken away. */
@@ -155,18 +172,7 @@ export function tableReader(options: TableReaderOptions): TableReader {
       isStarted = true
     }
     const isWanted = (): boolean => isOpen() && newest === me
-    const marked = markFilter(query.saved)
-    const filter = bothOf(filterOf(fields, query), marked)
-    const asked = {
-      view: id,
-      ...(query.saved === null || marked !== undefined ? {} : { saved: query.saved }),
-      ...(query.search === '' ? {} : { search: query.search }),
-      ...(filter === undefined ? {} : { filter }),
-    }
-    const sort = orderOf(view.sort, query.sort).map(({ path, desc = false }) => ({
-      field: path,
-      desc,
-    }))
+    const { sort, ...asked } = questionOf(view, query, fields)
     return {
       ...(writes === undefined ? {} : { writes }),
       rows: async ({ offset, limit }) => {

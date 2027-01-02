@@ -20,6 +20,7 @@ import { useBinding, type BindOffer } from './use-binding.tsx'
 import { useCardDesign } from './use-card-design.tsx'
 import { useDesignPanel, type TableDesigner } from './use-design-panel.tsx'
 import { useAddRecord, type AddRecord, type OpenedRecord } from './use-add-record.tsx'
+import { useExport, type ExportOffer } from './use-export.tsx'
 import { useImport, type ImportOffer } from './use-import.tsx'
 import { useOpenTarget, type OpenTarget } from './use-open-target.tsx'
 import { useProposals, type ProposalsOffer } from './use-proposals.tsx'
@@ -47,6 +48,8 @@ export interface TableWindowsProps {
   readonly isUnread: boolean
   /** Of the project. */
   readonly timeZone: string
+  /** What people call the project; left out or null: it has no number. */
+  readonly projectCode?: string | null
   /** Reads the table anew: something was changed in it for everybody. */
   readonly onRenew: () => void
   readonly onOtherPerson: () => Promise<void>
@@ -65,6 +68,8 @@ export interface WindowsOfTable {
   readonly change: Pick<RecordChange, 'actOf' | 'note'>
   /** Records from a file. */
   readonly importing: Pick<ImportOffer, 'button' | 'note'>
+  /** The records as a file. */
+  readonly exporting: Pick<ExportOffer, 'button' | 'note'>
   /** The list of what an upload left behind is open. */
   readonly isLeftOpen: boolean
   readonly onLeftOpen: (isOpen: boolean) => void
@@ -165,12 +170,17 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
       proposals.offer.open('own')
     },
   })
+  const exporting = useExport({
+    ...{ t, locale, records, views: clients.views, projectId, view, timeZone, arrangedNow },
+    projectCode: props.projectCode ?? null,
+  })
   const binding = useBinding({
     ...{ context, records, lane: desk.asking, projectId, person, view, writes },
     ...{ isNear: isLeftOpen, onWritten: onOutdated, onRenew, onOtherPerson, onSignInAgain },
   })
   const isAnyOpen =
     (importing.window ??
+      exporting.window ??
       proposals.window ??
       binding.window ??
       adding.window ??
@@ -198,7 +208,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
           isCardWritten: card.isWritten,
         },
         ...{ adding: adding.offer, openTarget: target.open, isTargetOpen: target.window !== null },
-        ...{ isAnyOpen, design, onArranged, importing },
+        ...{ isAnyOpen, design, onArranged, importing, exporting },
         ...{
           isLeftOpen: isLeftOpen && binding.window === null,
           onLeftOpen,
@@ -210,6 +220,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
       {halted === 'person_changed' ? null : (
         <>
           {importing.window}
+          {exporting.window}
           {binding.window}
           {proposals.window}
           {adding.window}

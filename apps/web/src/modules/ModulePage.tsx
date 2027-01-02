@@ -83,6 +83,7 @@ export interface ModulePageProps {
   readonly onRights: TableOwner['onRights']
   readonly onOtherPerson: TableOwner['onOtherPerson']
   readonly timeZone: string
+  readonly projectCode?: string | null
   readonly onSignInAgain: () => void
 }
 
@@ -119,6 +120,7 @@ export function ModulePage(props: ModulePageProps): ReactElement {
       key={id}
       {...{ t, locale, clients, projectId, person, onRights, onOtherPerson }}
       {...{ timeZone, onSignInAgain }}
+      projectCode={props.projectCode ?? null}
       viewId={id}
       moduleId={module?.id ?? null}
       card={id === view?.id ? card : null}
